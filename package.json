@@ -1,0 +1,49 @@
+{
+  "name": "wardhub",
+  "version": "2.0.0",
+  "private": true,
+  "description": "WardHub v2 — report garbage in Ward 41, V.V. Puram (Bengaluru) with geotagged photos, delivered to the BBMP/BSWML WhatsApp chatbot.",
+  "scripts": {
+    "dev": "concurrently -k -n web,bot -c cyan,green \"next dev\" \"tsx bot/index.ts\"",
+    "dev:web": "next dev",
+    "dev:bot": "tsx bot/index.ts",
+    "build": "next build",
+    "start": "next start",
+    "bot": "tsx bot/index.ts",
+    "bot:hosted": "tsx --env-file=.env.hosted.local bot/index.ts",
+    "test": "tsx --test tests/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "icons": "node scripts/gen-icons.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sanjansanju582-coder/wardhub.git"
+  },
+  "license": "ISC",
+  "dependencies": {
+    "@libsql/client": "^0.18.0",
+    "@vercel/blob": "^3.0.1",
+    "baileys": "^7.3.0",
+    "better-sqlite3": "^12.11.1",
+    "exifr": "^7.1.3",
+    "lucide-react": "^1.96.0",
+    "next": "^16.5.3",
+    "pino": "^10.4.0",
+    "qrcode": "^1.5.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^26.6.12",
+    "@types/qrcode": "^1.5.6",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "concurrently": "^10.1.0",
+    "sharp": "^0.35.6",
+    "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2"
+  }
+}
