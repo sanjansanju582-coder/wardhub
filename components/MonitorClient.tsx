@@ -148,10 +148,10 @@ export default function MonitorClient() {
       {/* Header */}
       <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
         <div className="max-w-2xl">
-          <span className="kicker"><Activity size={14} /> Waste Monitor · Ward 41</span>
-          <h1 className="mt-3 text-3xl font-extrabold tracking-tight sm:text-4xl">Ward 41 waste monitor</h1>
+          <span className="section-label"><Activity size={14} /> Waste monitor, Ward 41</span>
+          <h1 className="mt-2 text-3xl font-extrabold sm:text-4xl">Ward 41 waste monitor</h1>
           <p className="mt-3 text-[0.98rem] leading-relaxed text-muted">
-            Smart-bin fill levels, collection trucks and weekly tonnage for V.V. Puram, plus the interactive WardMap below.
+            Simulated bin fill levels, collection trucks and weekly tonnage for V.V. Puram, with the ward map below.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -169,7 +169,7 @@ export default function MonitorClient() {
       <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
         <span className="inline-flex items-center gap-1.5">
           {paused ? <span className="h-2 w-2 rounded-full bg-[var(--muted)]" /> : <span className="live-dot" />}
-          {paused ? 'Updates paused' : 'Live simulation · refreshes every 5 seconds'}
+          {paused ? 'Updates paused' : 'Simulation running, updates every 5 seconds'}
         </span>
         <span>{lastUpdated ? `Last updated ${lastUpdated.toLocaleTimeString('en-IN')}` : 'Starting readings…'}</span>
         <span className="text-[var(--warn)]">Bins, trucks and tonnage are illustrative sample data, not real sensor feeds.</span>
@@ -231,14 +231,14 @@ export default function MonitorClient() {
                         <h3 className="text-sm font-bold leading-snug">{b.n}</h3>
                         <span className={`chip ${STATUS_TINT[st.key]} !py-0.5`}>{st.label}</span>
                       </div>
-                      <p className="mt-0.5 text-xs text-muted">{b.t} waste · bin #{i + 1}</p>
+                      <p className="mt-0.5 text-xs text-muted">{b.t} waste, bin #{i + 1}</p>
                       <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-[var(--surface-3)]" role="progressbar" aria-valuenow={fill} aria-valuemin={0} aria-valuemax={100} aria-label={`${b.n} fill level`}>
                         <div className="h-full rounded-full transition-[width] duration-700 ease-linear" style={{ width: `${fill}%`, background: binColor(b.f) }} />
                       </div>
                       <div className="mt-2.5 flex items-center justify-between">
                         <strong className="text-sm tabular-nums">{fill}% full</strong>
                         <Link href="/report" className="text-xs font-semibold text-[var(--brand-strong)] no-underline hover:underline">
-                          Report an issue here →
+                          Report an issue here
                         </Link>
                       </div>
                     </div>
@@ -271,7 +271,7 @@ export default function MonitorClient() {
                     </div>
                     <div className="mt-1 text-xs text-muted">Heading to {target.n}</div>
                     <div className="mt-2 h-2 overflow-hidden rounded-full bg-[var(--surface-3)]">
-                      <div className="h-full rounded-full bg-[#2563eb] transition-[width] duration-700 ease-linear" style={{ width: `${Math.min(100, Math.round(t.p))}%` }} />
+                      <div className="h-full rounded-full bg-[var(--info)] transition-[width] duration-700 ease-linear" style={{ width: `${Math.min(100, Math.round(t.p))}%` }} />
                     </div>
                   </div>
                 )
@@ -315,7 +315,7 @@ export default function MonitorClient() {
       <section className="card mt-6 overflow-hidden">
         <div className="flex flex-wrap items-end justify-between gap-3 border-b border-line px-5 py-4">
           <div>
-            <h2 className="text-base font-bold">WardMap — Ward 41, V.V. Puram</h2>
+            <h2 className="text-base font-bold">WardMap, Ward 41, V.V. Puram</h2>
             <p className="mt-0.5 text-sm text-muted">Tap a marker to see live bin levels or drop point details. Bin colours follow the monitor above.</p>
           </div>
           <div className="flex flex-wrap items-center gap-4 text-sm">
@@ -342,9 +342,9 @@ export default function MonitorClient() {
                 <path key={`${d}-in`} className="rd1" d={d} />
               ))}
               <polygon className="wp" points="120,40 480,30 535,230 445,335 140,345 85,200" />
-              <rect x="245" y="215" width="95" height="50" rx="10" fill="rgba(18,165,107,.25)" />
+              <rect className="park" x="245" y="215" width="95" height="50" rx="10" />
               <text x="292" y="244" textAnchor="middle" className="mt2">Ward Park</text>
-              <text x="300" y="368" textAnchor="middle" className="wl">WARD 41 · V.V. PURAM</text>
+              <text x="300" y="368" textAnchor="middle" className="wl">Ward 41, V.V. Puram</text>
 
               {showDrops &&
                 DROP_POS.map(([x, y], i) => {
@@ -359,8 +359,8 @@ export default function MonitorClient() {
                       height="18"
                       rx="4"
                       transform={`rotate(45 ${x} ${y})`}
-                      fill="#6d28d9"
-                      stroke="#ffffff"
+                      fill="var(--map-drop)"
+                      stroke="var(--marker-ring)"
                       strokeWidth="2.5"
                       tabIndex={0}
                       role="button"
@@ -388,7 +388,7 @@ export default function MonitorClient() {
                       cy={y}
                       r="11"
                       fill={binColor(b.f)}
-                      stroke="#ffffff"
+                      stroke="var(--marker-ring)"
                       strokeWidth="2.5"
                       tabIndex={0}
                       role="button"
@@ -406,14 +406,19 @@ export default function MonitorClient() {
             </svg>
 
             <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted">
-              {(['Normal', 'Filling', 'Almost full', 'Overflow risk'] as const).map((label, i) => (
+              {[
+                ['Normal', 'var(--bin-ok)'],
+                ['Filling', 'var(--bin-filling)'],
+                ['Almost full', 'var(--bin-full)'],
+                ['Overflow risk', 'var(--bin-overflow)'],
+              ].map(([label, color]) => (
                 <span key={label} className="inline-flex items-center gap-1.5">
-                  <i className="h-3 w-3 rounded-full border-2 border-white shadow-sm" style={{ background: ['#1f9d55', '#d99a00', '#e8590c', '#d62839'][i] }} />
+                  <i className="h-3 w-3 rounded-full border-2 border-[var(--surface)]" style={{ background: color }} />
                   {label}
                 </span>
               ))}
               <span className="inline-flex items-center gap-1.5">
-                <i className="h-3 w-3 rotate-45 rounded-[2px] border-2 border-white bg-[#6d28d9] shadow-sm" /> Drop point
+                <i className="h-3 w-3 rotate-45 rounded-[2px] border-2 border-[var(--surface)] bg-[var(--map-drop)]" /> Drop point
               </span>
             </div>
           </div>
@@ -446,7 +451,7 @@ export default function MonitorClient() {
                   <h3 className="text-base font-bold">{selBin.n}</h3>
                   <span className={`chip ${STATUS_TINT[binStatus(selBin.f).key]}`}>{binStatus(selBin.f).label}</span>
                 </div>
-                <p className="mt-1 text-sm text-muted">{selBin.t} waste · bin #{sel && sel.i + 1}</p>
+                <p className="mt-1 text-sm text-muted">{selBin.t} waste, bin #{sel && sel.i + 1}</p>
                 <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-[var(--surface-3)]">
                   <div className="h-full rounded-full transition-[width] duration-700 ease-linear" style={{ width: `${Math.round(selBin.f)}%`, background: binColor(selBin.f) }} />
                 </div>
@@ -461,8 +466,8 @@ export default function MonitorClient() {
       </section>
 
       <p className="mt-4 text-xs leading-relaxed text-muted">
-        The smart bins, truck positions and weekly tonnage on this page are simulated sample data carried over from the original WardHub demo.
-        Use the <Link href="/report" className="font-semibold text-ink-2 underline decoration-[var(--line-strong)] underline-offset-2">report page</Link> for real complaints — those go to BBMP.
+        The smart bins, truck positions and weekly tonnage on this page are simulated sample data from the original WardHub demo.
+        To file a real complaint, use the <Link href="/report" className="font-semibold text-ink-2 underline decoration-[var(--line-strong)] underline-offset-2">report page</Link>.
       </p>
     </div>
   )
@@ -493,7 +498,7 @@ export function DropInfo({ d, open }: { d: DropPoint; open: boolean | null }) {
         <h3 className="text-base font-bold">{d.n}</h3>
         <span className={`chip ${open === false ? 'chip-danger' : open ? 'chip-ok' : ''}`}>{open == null ? '…' : open ? 'Open now' : 'Closed now'}</span>
       </div>
-      <p className="mt-1 text-sm text-muted">{d.a} · V.V. Puram</p>
+      <p className="mt-1 text-sm text-muted">{d.a}, V.V. Puram</p>
       <p className="mt-0.5 text-xs text-muted">Hours: {dropHours(d)}</p>
       <div className="mt-2.5 flex flex-wrap gap-1.5">
         {d.k.map((k) => (

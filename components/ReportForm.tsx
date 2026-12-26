@@ -25,6 +25,7 @@ import {
 } from 'lucide-react'
 import { CATEGORIES, OFFICIAL, WARD } from '@/lib/types'
 import { formatISTCompact, formatIST, mapLink } from '@/lib/format'
+import CategoryIcon from './CategoryIcon'
 
 /* ------------------------------ helpers ------------------------------ */
 
@@ -209,9 +210,9 @@ async function renderWatermarked(
   ctx.fillStyle = 'rgba(5,14,9,0.86)'
   ctx.fillRect(0, bandTop, cw, ch - bandTop)
 
-  // Top-left "GEO-TAGGED" pill.
+  // Top-left "WardHub" pill.
   const pillFont = `700 ${Math.round(fs * 0.68)}px ${SANS}`
-  const pillText = 'WARDHUB · GEO-TAGGED · WARD 41'
+  const pillText = 'WARDHUB GEOTAGGED PHOTO'
   ctx.font = pillFont
   const pillPadX = Math.round(fs * 0.62)
   const pillH = Math.round(fs * 1.55)
@@ -244,12 +245,12 @@ async function renderWatermarked(
   ctx.textBaseline = 'alphabetic'
   ctx.font = brandFont
   ctx.fillStyle = '#ffffff'
-  ctx.fillText(`WardHub · Ward ${WARD.number}, ${WARD.name}`, pad + barW + Math.round(fs * 0.4), y + Math.round(brandH * 0.76))
+  ctx.fillText(`WardHub, Ward ${WARD.number}, ${WARD.name}`, pad + barW + Math.round(fs * 0.4), y + Math.round(brandH * 0.76))
   y += brandH
 
   ctx.font = boldFont
   ctx.fillStyle = 'rgba(255,255,255,0.97)'
-  const coords = `${info.lat.toFixed(5)}, ${info.lng.toFixed(5)}${info.accuracy ? ` (±${Math.round(info.accuracy)} m)` : ''} · ${info.gpsLabel}`
+  const coords = `${info.lat.toFixed(5)}, ${info.lng.toFixed(5)}${info.accuracy ? ` (±${Math.round(info.accuracy)} m)` : ''}, ${info.gpsLabel}`
   ctx.fillText(coords, pad, y + Math.round(lh * 0.78), maxW)
   y += lh
 
@@ -262,7 +263,7 @@ async function renderWatermarked(
 
   ctx.font = smallFont
   ctx.fillStyle = 'rgba(255,255,255,0.74)'
-  ctx.fillText(`${formatISTCompact(info.takenAt)} · Ward ${WARD.number}, ${WARD.city} ${WARD.pincode}`, pad, y + Math.round(smallH * 0.8), maxW)
+  ctx.fillText(`${formatISTCompact(info.takenAt)}, Ward ${WARD.number}, ${WARD.city} ${WARD.pincode}`, pad, y + Math.round(smallH * 0.8), maxW)
 
   // Encode as JPEG, stepping quality down until it fits comfortably under 1.8 MB
   // (keeps it under CLEARIT's 2 MB limit and quick to upload on mobile data).
@@ -383,7 +384,7 @@ export default function ReportForm() {
         lng = exif.lng
         gpsSource = 'exif'
       } else {
-        setStatusText('No GPS in the photo — getting your live location…')
+        setStatusText('No GPS in the photo. Getting your live location…')
         try {
           const pos = await getLivePosition()
           if (stale()) return
@@ -394,7 +395,7 @@ export default function ReportForm() {
         } catch (e) {
           if (stale()) return
           setError(
-            `${(e as Error).message} A geotagged photo needs a GPS location — turn on location access (or use a photo whose camera recorded GPS) and try again.`,
+            `${(e as Error).message} A geotagged photo needs a GPS location. Turn on location access, or use a photo whose camera recorded GPS, and try again.`,
           )
           setPhase(geotagRef.current ? 'ready' : 'idle')
           return
@@ -512,7 +513,7 @@ export default function ReportForm() {
     }
     const digits = phone.replace(/\D/g, '')
     if (digits.length < 10 || digits.length > 13) {
-      setFormError('Enter a valid 10-digit mobile number — the BBMP bot asks for it.')
+      setFormError('Enter a valid 10-digit mobile number. The BBMP bot asks for it.')
       return
     }
     setSubmitting(true)
@@ -555,11 +556,11 @@ export default function ReportForm() {
     <div className="wrap-x pb-10 pt-8 md:pt-12">
       {/* Header */}
       <div className="mx-auto max-w-2xl text-center">
-        <span className="kicker"><Camera size={14} /> Report an issue · Ward {WARD.number}</span>
-        <h1 className="mt-3 text-3xl font-extrabold tracking-tight sm:text-4xl">Snap it. Geotag it. Send it.</h1>
+        <span className="section-label"><Camera size={14} /> Report an issue, Ward {WARD.number}</span>
+        <h1 className="mt-2 text-3xl font-extrabold sm:text-4xl">Report a waste issue</h1>
         <p className="mt-3 text-[0.98rem] leading-relaxed text-muted">
-          Your photo gets a location and time watermark on your device, then goes to the official BBMP / BSWML WhatsApp chatbot
-          {botAvailable ? ' automatically' : ''} — and shows up in the public tracker.
+          WardHub adds your location and the time to the photo on this device, sends it to the official BBMP / BSWML WhatsApp
+          chatbot{botAvailable ? ' automatically' : ' when you confirm'}, and tracks it on this site.
         </p>
       </div>
 
@@ -636,11 +637,10 @@ export default function ReportForm() {
 
             {/* Processing */}
             {phase === 'processing' && (
-              <div className="relative overflow-hidden rounded-2xl border border-line bg-[var(--surface-2)] px-5 py-12 text-center" aria-live="polite">
+              <div className="rounded-xl border border-line bg-[var(--surface-2)] px-5 py-12 text-center" aria-live="polite">
                 <Loader2 size={34} className="spin mx-auto text-[var(--brand-strong)]" />
                 <p className="mt-4 text-sm font-semibold">{statusText || 'Processing photo…'}</p>
                 <p className="mt-1 text-xs text-muted">Everything happens on your device except the address lookup.</p>
-                <div className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-transparent via-[color-mix(in_srgb,var(--brand)_14%,transparent)] to-transparent" aria-hidden="true" />
               </div>
             )}
 
@@ -656,7 +656,7 @@ export default function ReportForm() {
                   <div className="flex items-start gap-2.5 rounded-xl border border-line bg-[var(--surface-2)] p-3">
                     <MapPin size={16} className="mt-0.5 shrink-0 text-[var(--brand-strong)]" />
                     <div className="min-w-0">
-                      <div className="text-xs font-bold uppercase tracking-wide text-muted">Location</div>
+                      <div className="text-xs font-medium text-muted">Location</div>
                       <div className="font-mono text-[0.82rem] font-semibold">
                         {geotag.lat.toFixed(5)}, {geotag.lng.toFixed(5)}
                         {geotag.accuracy != null && <span className="font-sans font-normal text-muted"> ±{geotag.accuracy} m</span>}
@@ -676,9 +676,13 @@ export default function ReportForm() {
                   <div className="flex items-start gap-2.5 rounded-xl border border-line bg-[var(--surface-2)] p-3">
                     <Info size={16} className="mt-0.5 shrink-0 text-[var(--brand-strong)]" />
                     <div className="min-w-0">
-                      <div className="text-xs font-bold uppercase tracking-wide text-muted">Address &amp; time</div>
-                      <div className="text-[0.84rem] font-medium leading-snug">{geotag.address || <span className="text-muted">Address not found — your landmark helps</span>}</div>
-                      <div className="mt-1 text-xs text-muted">{formatIST(geotag.takenAt)} · {formatBytes(geotag.size)} · {geotag.width}×{geotag.height}</div>
+                      <div className="text-xs font-medium text-muted">Address and time</div>
+                      <div className="text-[0.84rem] font-medium leading-snug">{geotag.address || <span className="text-muted">Address not found. Your landmark will help.</span>}</div>
+                      <div className="mt-1 flex flex-wrap gap-x-2 text-xs text-muted">
+                        <span>{formatIST(geotag.takenAt)}</span>
+                        <span>{formatBytes(geotag.size)}</span>
+                        <span>{geotag.width}×{geotag.height}</span>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -727,9 +731,9 @@ export default function ReportForm() {
           <div className="card p-5">
             <h2 className="flex items-center gap-2 text-sm font-bold"><ShieldCheck size={17} className="text-[var(--brand-strong)]" /> What happens to your photo</h2>
             <ul className="mt-3 space-y-2.5 text-sm text-muted">
-              <li className="flex gap-2"><Check size={15} className="mt-0.5 shrink-0 text-[var(--brand-strong)]" /><span><strong className="font-semibold text-ink">Watermarked on your device.</strong> We burn the map coordinates, address and IST time into the image itself.</span></li>
+              <li className="flex gap-2"><Check size={15} className="mt-0.5 shrink-0 text-[var(--brand-strong)]" /><span><strong className="font-semibold text-ink">Watermarked on your device.</strong> The coordinates, address and IST time are written into the image itself.</span></li>
               <li className="flex gap-2"><Check size={15} className="mt-0.5 shrink-0 text-[var(--brand-strong)]" /><span><strong className="font-semibold text-ink">Sent to the official chatbot.</strong> The linked WhatsApp bot sends it to {OFFICIAL.waNumberDisplay} and follows its prompts.</span></li>
-              <li className="flex gap-2"><Check size={15} className="mt-0.5 shrink-0 text-[var(--brand-strong)]" /><span><strong className="font-semibold text-ink">Your number stays private.</strong> It is only used in the complaint, never shown on the public tracker.</span></li>
+              <li className="flex gap-2"><Check size={15} className="mt-0.5 shrink-0 text-[var(--brand-strong)]" /><span><strong className="font-semibold text-ink">Your number stays private.</strong> It is used only in the complaint and never shown on the public tracker.</span></li>
             </ul>
           </div>
 
@@ -741,13 +745,13 @@ export default function ReportForm() {
             {botAvailable === null && <p className="mt-2 text-sm text-muted">Checking whether the auto-send bot is online…</p>}
             {botAvailable === true && (
               <p className="mt-2 text-sm leading-relaxed text-muted">
-                <strong className="font-semibold text-ink">Online.</strong> Reports are submitted automatically through the linked WhatsApp number — usually within a minute.
+                <strong className="font-semibold text-ink">Online.</strong> Reports are submitted automatically through the linked WhatsApp number, usually within a minute.
               </p>
             )}
             {botAvailable === false && (
               <p className="mt-2 text-sm leading-relaxed text-muted">
-                <strong className="font-semibold text-ink">Not linked right now.</strong> You can still file the report — it will be queued, and the tracker gives you a
-                one-tap <em>Share to WhatsApp</em> button so you can send the geotagged photo and details yourself.
+                <strong className="font-semibold text-ink">Not linked right now.</strong> You can still file the report. It will be queued, and the tracker gives you a
+                share button to send the geotagged photo and details yourself.
               </p>
             )}
             <div className="mt-3 flex items-start gap-2 rounded-lg bg-[var(--surface-2)] p-2.5 text-xs text-muted">
@@ -813,7 +817,7 @@ export default function ReportForm() {
                             on ? 'border-[var(--brand)] bg-[var(--brand-soft)] shadow-[0_0_0_3px_color-mix(in_srgb,var(--brand)_16%,transparent)]' : 'border-line bg-[var(--surface)] hover:border-[var(--line-strong)]'
                           }`}
                         >
-                          <span className="text-xl leading-none" aria-hidden="true">{c.emoji}</span>
+                          <CategoryIcon id={c.id} size={19} className="mt-0.5 text-[var(--brand-strong)]" />
                           <span className="min-w-0">
                             <span className="block text-sm font-semibold leading-snug">{c.label}</span>
                             <span className="mt-0.5 block text-xs leading-snug text-muted">{c.hint}</span>
@@ -864,7 +868,7 @@ export default function ReportForm() {
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                   />
-                  <div className="hint">The BBMP WhatsApp bot asks for a phone number as the last step — this is the number it will receive. Saved on this device for next time; never shown publicly.</div>
+                  <div className="hint">The BBMP WhatsApp bot asks for a phone number as the last step. This is the number it will receive. It is saved on this device for next time and never shown publicly.</div>
                 </div>
 
                 <div className="space-y-3 rounded-2xl border border-line bg-[var(--surface-2)] p-4">
@@ -911,7 +915,7 @@ export default function ReportForm() {
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={geotag.previewUrl} alt="Geotagged photo preview" className="aspect-[4/3] w-full object-cover" />
                   <div className="space-y-2 p-4 text-xs">
-                    <div className="font-bold uppercase tracking-wide text-muted">Your report</div>
+                    <div className="text-xs font-medium text-muted">Your report</div>
                     <div className="flex gap-2"><MapPin size={14} className="mt-0.5 shrink-0 text-[var(--brand-strong)]" /><span className="font-mono font-semibold">{geotag.lat.toFixed(5)}, {geotag.lng.toFixed(5)}</span></div>
                     <div className="text-muted">{geotag.address || `Ward ${WARD.number}, ${WARD.name}, Bengaluru`}</div>
                     <div className="text-muted">{formatIST(geotag.takenAt)}</div>
@@ -923,7 +927,7 @@ export default function ReportForm() {
                 </div>
                 <p className="mt-3 flex items-start gap-2 text-xs leading-relaxed text-muted">
                   <ShieldCheck size={14} className="mt-0.5 shrink-0 text-[var(--brand-strong)]" />
-                  After submission you&apos;ll get a live tracker page showing each step: photo sent → location sent → complaint registered.
+                  After submitting, a tracker page shows each step: photo sent, location sent, complaint registered.
                 </p>
                 <button type="button" className="btn btn-outline btn-sm mt-3 w-full" onClick={() => galleryRef.current?.click()}>
                   <Upload size={14} /> Use a different photo

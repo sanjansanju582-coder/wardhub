@@ -28,7 +28,6 @@ import {
 import type { PublicReport } from '@/lib/format'
 import {
   buildComplaintText,
-  categoryEmoji,
   categoryLabel,
   coordsText,
   formatIST,
@@ -39,6 +38,7 @@ import {
 } from '@/lib/format'
 import { OFFICIAL, WARD } from '@/lib/types'
 import StatusBadge from './StatusBadge'
+import CategoryIcon from './CategoryIcon'
 
 interface EventItem {
   id: number
@@ -71,7 +71,7 @@ function buildSteps(r: PublicReport): { label: string; detail?: string; state: S
   const pendingState = (ok: boolean): StepState => (ok ? 'done' : trouble ? 'pending' : 'pending')
 
   const steps: { label: string; detail?: string; state: StepState }[] = [
-    { label: 'Report received with a geotagged photo', state: 'done', detail: `Ward ${WARD.number} · ${WARD.name}` },
+    { label: 'Report received with a geotagged photo', state: 'done', detail: `Ward ${WARD.number}, ${WARD.name}` },
     {
       label: 'Queued for the BBMP WhatsApp bot',
       state: queuedOrBeyond ? 'done' : trouble ? 'pending' : 'active',
@@ -105,7 +105,7 @@ function buildSteps(r: PublicReport): { label: string; detail?: string; state: S
 
   if (registered && r.stage >= 1) steps.push({ label: 'Acknowledged by the ward', state: r.stage > 1 ? 'done' : 'active' })
   if (registered && r.stage >= 2) steps.push({ label: 'Crew dispatched', state: r.stage > 2 ? 'done' : 'active' })
-  if (r.status === 'resolved' || r.stage >= 3) steps.push({ label: 'Issue resolved', state: 'done', detail: 'Marked resolved — thanks for keeping Ward 41 clean' })
+  if (r.status === 'resolved' || r.stage >= 3) steps.push({ label: 'Issue resolved', state: 'done', detail: 'Marked resolved by the ward' })
 
   return steps
 }
@@ -256,7 +256,7 @@ export default function TrackerDetail({ id }: { id: string }) {
       } catch {
         // ignore
       }
-      setVoteMsg(d.added === false ? 'You had already backed this report — thank you!' : 'Added! Neighbours and the ward can see this is a real problem.')
+      setVoteMsg(d.added === false ? 'You had already backed this report.' : 'Added. Others can now see that neighbours confirm this report.')
     } catch (e) {
       setVoteMsg((e as Error).message || 'Could not add your confirmation')
     } finally {
@@ -276,7 +276,7 @@ export default function TrackerDetail({ id }: { id: string }) {
       const shareData: ShareData = { files: [file], text: complaintText, title: `WardHub complaint ${r.id}` }
       if (typeof navigator.share === 'function' && (typeof navigator.canShare !== 'function' || navigator.canShare(shareData))) {
         await navigator.share(shareData)
-        setShareMsg('Share sheet opened — choose WhatsApp, pick the BBMP chat (+91 94481 97197) and send. If the caption got dropped, paste the copied complaint text too.')
+        setShareMsg('Share sheet opened. Choose WhatsApp, pick the BBMP chat (+91 94481 97197) and send. If the caption got dropped, paste the copied complaint text too.')
       } else {
         // Desktop / unsupported browsers: download the photo, copy the text, open the chat.
         downloadBlob(file, file.name)
@@ -332,7 +332,7 @@ export default function TrackerDetail({ id }: { id: string }) {
           <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--surface-2)] text-muted"><MapPin size={26} /></span>
           <h1 className="mt-4 text-2xl font-extrabold">Report not found</h1>
           <p className="mt-2 text-sm leading-relaxed text-muted">
-            This report doesn&apos;t exist, or it was hidden from the public tracker by the reporter or an operator.
+            This report does not exist, or it was hidden from the public tracker by the reporter or an operator.
           </p>
           <div className="mt-6 flex justify-center gap-2">
             <Link href="/tracker" className="btn btn-outline"><ArrowLeft size={16} /> Back to tracker</Link>
@@ -372,13 +372,13 @@ export default function TrackerDetail({ id }: { id: string }) {
         >
           {trouble ? <AlertTriangle size={22} className="mt-0.5 shrink-0 text-[var(--warn)]" /> : <CheckCircle2 size={22} className="mt-0.5 shrink-0 text-[var(--ok)]" />}
           <div className="min-w-0 flex-1">
-            <h2 className="text-base font-bold">{trouble ? 'Report saved — but it needs a hand' : 'Report received. Thank you for stepping up!'}</h2>
+            <h2 className="text-base font-bold">{trouble ? 'Report saved, but it needs a hand' : 'Report received'}</h2>
             <p className="mt-1 text-sm leading-relaxed text-ink-2">
               {trouble
-                ? 'The automatic WhatsApp step could not finish. Use the one-tap share option on this page to send it yourself — it takes about 20 seconds.'
+                ? 'The automatic WhatsApp step could not finish. Use the share option on this page to send it yourself. It takes about 20 seconds.'
                 : r.status === 'submitted' || r.status === 'resolved'
-                  ? `It has already been submitted to the BBMP WhatsApp chatbot.${r.complaint_id ? ` Complaint number ${r.complaint_id}.` : ''}`
-                  : 'Your geotagged photo is queued for the BBMP WhatsApp bot. Keep this page open to watch each step live — usually under a minute.'}
+                  ? `It has been sent to the BBMP WhatsApp chatbot.${r.complaint_id ? ` Complaint number ${r.complaint_id}.` : ''}`
+                  : 'Your geotagged photo is queued for the BBMP WhatsApp bot. Keep this page open to follow each step. It usually takes under a minute.'}
             </p>
           </div>
           <button type="button" onClick={() => setIsNew(false)} className="rounded-lg p-1.5 text-muted hover:bg-[color-mix(in_srgb,var(--ink)_8%,transparent)]" aria-label="Dismiss">
@@ -400,12 +400,13 @@ export default function TrackerDetail({ id }: { id: string }) {
             <span className="chip chip-brand"><span className="live-dot" /> Ward {r.ward}</span>
             <span className="chip">Reported {timeAgo(r.created_at)}</span>
           </div>
-          <h1 className="mt-3 text-2xl font-extrabold leading-tight tracking-tight sm:text-[2rem]">
-            <span aria-hidden="true" className="mr-2">{categoryEmoji(r.category)}</span>
-            {categoryLabel(r.category)}
+          <h1 className="mt-3 flex items-start gap-2.5 text-2xl font-extrabold leading-tight sm:text-[2rem]">
+            <CategoryIcon id={r.category} size={26} className="mt-1 text-[var(--brand-strong)]" />
+            <span>{categoryLabel(r.category)}</span>
           </h1>
-          <p className="mt-1.5 text-sm text-muted">
-            Report <span className="font-mono font-semibold text-ink-2">{r.id}</span> · {formatIST(r.created_at)}
+          <p className="mt-1.5 flex flex-wrap items-center gap-x-2 text-sm text-muted">
+            <span>Report <span className="font-mono font-semibold text-ink-2">{r.id}</span></span>
+            <span>{formatIST(r.created_at)}</span>
           </p>
         </div>
         <div className="flex flex-col items-start gap-2 sm:items-end">
@@ -451,12 +452,12 @@ export default function TrackerDetail({ id }: { id: string }) {
 
           {/* Details */}
           <div className="card p-5 sm:p-6">
-            <h2 className="text-xs font-bold uppercase tracking-[0.12em] text-muted">What was reported</h2>
-            <p className="mt-3 whitespace-pre-line text-[0.98rem] leading-relaxed">{r.description}</p>
+            <h2 className="text-sm font-semibold text-muted">What was reported</h2>
+            <p className="mt-2 whitespace-pre-line text-[0.98rem] leading-relaxed">{r.description}</p>
 
             <div className="mt-5 grid gap-3 sm:grid-cols-2">
               <div className="rounded-xl border border-line bg-[var(--surface-2)] p-3.5">
-                <div className="text-[0.7rem] font-bold uppercase tracking-wide text-muted">BBMP complaint number</div>
+                <div className="text-xs font-medium text-muted">BBMP complaint number</div>
                 {r.complaint_id ? (
                   <div className="mt-1 flex items-center gap-2">
                     <span className="font-mono text-lg font-extrabold tracking-tight text-[var(--brand-strong)]">{r.complaint_id}</span>
@@ -467,13 +468,13 @@ export default function TrackerDetail({ id }: { id: string }) {
                 ) : (
                   <div className="mt-1 text-sm text-muted">
                     {r.status === 'submitted' || r.status === 'resolved'
-                      ? 'Registered — the chatbot did not share a number. Use the CDC / helpline with your report ID.'
-                      : 'Pending — it appears here as soon as the BBMP chatbot confirms the complaint.'}
+                      ? 'Registered. The chatbot did not share a number, so quote your WardHub report ID to the helpline.'
+                      : 'Pending. It appears here when the BBMP chatbot confirms the complaint.'}
                   </div>
                 )}
               </div>
               <div className="rounded-xl border border-line bg-[var(--surface-2)] p-3.5">
-                <div className="text-[0.7rem] font-bold uppercase tracking-wide text-muted">Community backing</div>
+                <div className="text-xs font-medium text-muted">Community backing</div>
                 <div className="mt-1 flex items-center justify-between gap-3">
                   <div>
                     <span className="text-lg font-extrabold tabular-nums">{r.votes}</span>{' '}
@@ -502,7 +503,7 @@ export default function TrackerDetail({ id }: { id: string }) {
                   <div className="font-semibold">BSWML CLEARIT portal <span className="chip chip-accent ml-1 !py-0 !text-[0.64rem]">Optional channel</span></div>
                   <div className="mt-1 text-muted">
                     {r.clearit_request_id ? (
-                      <>Request <span className="font-mono font-bold text-ink">{r.clearit_request_id}</span> — {r.clearit_status || 'pending AE site verification'}.{' '}
+                      <>Request <span className="font-mono font-bold text-ink">{r.clearit_request_id}</span>, {r.clearit_status || 'pending AE site verification'}.{' '}
                         <a className="font-semibold text-ink underline decoration-[var(--line-strong)] underline-offset-2" href={OFFICIAL.clearitTrackerUrl} target="_blank" rel="noopener noreferrer">Track on CLEARIT</a></>
                     ) : r.clearit_status && r.clearit_status !== 'pending' && r.clearit_status !== 'submitting' ? (
                       <>Status: <span className="text-ink-2">{r.clearit_status}</span></>
@@ -517,7 +518,7 @@ export default function TrackerDetail({ id }: { id: string }) {
 
           {/* Activity timeline */}
           <div className="card p-5 sm:p-6">
-            <h2 className="text-xs font-bold uppercase tracking-[0.12em] text-muted">Activity</h2>
+            <h2 className="text-sm font-semibold text-muted">Activity</h2>
             <ol className="mt-4 space-y-0">
               {events.map((ev, i) => {
                 const Icon = KIND_ICON[ev.kind] ?? RefreshCw
@@ -530,7 +531,7 @@ export default function TrackerDetail({ id }: { id: string }) {
                     </span>
                     <div className="min-w-0 pt-1">
                       <p className="text-sm leading-snug text-ink-2">{ev.message}</p>
-                      <p className="mt-0.5 text-xs text-muted">{formatIST(ev.at)} · {timeAgo(ev.at)}</p>
+                      <p className="mt-0.5 text-xs text-muted">{formatIST(ev.at)} ({timeAgo(ev.at)})</p>
                     </div>
                   </li>
                 )
@@ -576,18 +577,18 @@ export default function TrackerDetail({ id }: { id: string }) {
           <div className={`card p-5 ${trouble ? '!border-[color-mix(in_srgb,var(--warn)_45%,transparent)]' : ''}`}>
             <h2 className="flex items-center gap-2 text-sm font-bold">
               <Share2 size={16} className={trouble ? 'text-[var(--warn)]' : 'text-[var(--brand-strong)]'} />
-              {trouble ? 'Send it yourself — 3 quick steps' : 'Prefer to send it yourself?'}
+              {trouble ? 'Send it yourself' : 'Send it yourself instead'}
             </h2>
             <p className="mt-1.5 text-xs leading-relaxed text-muted">
               {trouble
-                ? 'The bot could not finish this one. Share the geotagged photo and details to the BBMP WhatsApp chatbot by hand; it takes about 20 seconds.'
-                : 'The same geotagged photo and complaint text are ready to share. Works even if the auto-send bot is offline.'}
+                ? 'The bot could not finish this one. Share the geotagged photo and details to the BBMP WhatsApp chatbot manually.'
+                : 'The same geotagged photo and complaint text are ready to share. This works even if the auto-send bot is offline.'}
             </p>
 
             <ol className="mt-3 space-y-1.5 text-xs leading-relaxed text-ink-2">
-              <li><span className="font-bold text-ink">1.</span> Tap <strong>Share photo</strong> → choose WhatsApp → BBMP chat <span className="font-mono">{OFFICIAL.waNumberDisplay}</span>.</li>
+              <li><span className="font-bold text-ink">1.</span> Tap <strong>Share photo</strong> and choose WhatsApp, then the BBMP chat <span className="font-mono">{OFFICIAL.waNumberDisplay}</span>.</li>
               <li><span className="font-bold text-ink">2.</span> If the caption got dropped, tap <strong>Open chat + text</strong> or <strong>Copy text</strong> and send the message.</li>
-              <li><span className="font-bold text-ink">3.</span> The chatbot will ask for your phone number — send the number you reported with.</li>
+              <li><span className="font-bold text-ink">3.</span> The chatbot will ask for your phone number. Send the number you reported with.</li>
             </ol>
 
             <div className="mt-4 grid gap-2">
@@ -613,7 +614,7 @@ export default function TrackerDetail({ id }: { id: string }) {
             )}
 
             <div className="mt-4 border-t border-line pt-3">
-              <div className="text-[0.7rem] font-bold uppercase tracking-wide text-muted">Or escalate</div>
+              <div className="text-xs font-medium text-muted">Or escalate</div>
               <div className="mt-2 grid grid-cols-2 gap-2">
                 <a href={`tel:${OFFICIAL.helpline}`} className="btn btn-outline btn-sm"><Phone size={14} /> Call 1533</a>
                 <a href={OFFICIAL.clearitUrl} target="_blank" rel="noopener noreferrer" className="btn btn-outline btn-sm"><Building2 size={14} /> CLEARIT</a>

@@ -49,7 +49,7 @@ export const WEEK: { day: string; wet: number; dry: number; plastic: number }[] 
   { day: 'Sun', wet: 0.9, dry: 0.4, plastic: 0.2 },
 ]
 
-export const WEEK_COLORS = { wet: '#1f9d55', dry: '#2563eb', plastic: '#d99a00' } as const
+export const WEEK_COLORS = { wet: 'var(--chart-wet)', dry: 'var(--chart-dry)', plastic: 'var(--chart-plastic)' } as const
 
 export type BinStatusKey = 'ok' | 'filling' | 'full' | 'overflow'
 
@@ -61,7 +61,7 @@ export function binStatus(f: number): { key: BinStatusKey; label: string } {
 }
 
 export function binColor(f: number): string {
-  return { ok: '#1f9d55', filling: '#d99a00', full: '#e8590c', overflow: '#d62839' }[binStatus(f).key]
+  return { ok: 'var(--bin-ok)', filling: 'var(--bin-filling)', full: 'var(--bin-full)', overflow: 'var(--bin-overflow)' }[binStatus(f).key]
 }
 
 export interface DropPoint {
@@ -94,19 +94,18 @@ export function dropHours(d: DropPoint): string {
 }
 
 export interface QuizQuestion {
-  emoji: string
   item: string
   answer: 'Wet' | 'Dry' | 'Hazardous'
   explain: string
 }
 
 export const QUIZ: QuizQuestion[] = [
-  { emoji: '🍌', item: 'Banana peel', answer: 'Wet', explain: 'Food scraps are wet waste and can be composted.' },
-  { emoji: '📰', item: 'Old newspaper', answer: 'Dry', explain: 'Clean paper is dry, recyclable waste.' },
-  { emoji: '🔋', item: 'Used battery', answer: 'Hazardous', explain: 'Batteries must go to a hazardous or e-waste drop box.' },
-  { emoji: '🧴', item: 'Plastic bottle', answer: 'Dry', explain: 'Empty, rinsed plastic goes in the dry recyclable bin.' },
-  { emoji: '💡', item: 'Tube light', answer: 'Hazardous', explain: 'Tube lights contain mercury, so use a hazardous drop point.' },
-  { emoji: '🥬', item: 'Vegetable scraps', answer: 'Wet', explain: 'Kitchen scraps are wet waste for composting.' },
+  { item: 'Banana peel', answer: 'Wet', explain: 'Food scraps are wet waste and can be composted.' },
+  { item: 'Old newspaper', answer: 'Dry', explain: 'Clean paper is dry, recyclable waste.' },
+  { item: 'Used battery', answer: 'Hazardous', explain: 'Batteries must go to a hazardous or e-waste drop box.' },
+  { item: 'Plastic bottle', answer: 'Dry', explain: 'Empty, rinsed plastic goes in the dry recyclable bin.' },
+  { item: 'Tube light', answer: 'Hazardous', explain: 'Tube lights contain mercury, so use a hazardous drop point.' },
+  { item: 'Vegetable scraps', answer: 'Wet', explain: 'Kitchen scraps are wet waste for composting.' },
 ]
 
 /** Existing ward contacts from the original demo (illustrative — verify before relying on them). */

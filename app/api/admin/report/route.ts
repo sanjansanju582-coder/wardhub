@@ -30,7 +30,7 @@ export async function POST(req: Request) {
         addEvent(id, 'officer', `Ward update: ${STAGES.find((s) => s.n === stage)?.label ?? `stage ${stage}`}`)
         if (stage >= 3) {
           updateReport(id, { status: 'resolved', status_detail: 'Marked resolved by ward' })
-          addEvent(id, 'status', 'Marked resolved — thanks for keeping Ward 41 clean')
+          addEvent(id, 'status', 'Marked resolved')
         }
       } else {
         updateReport(id, { stage })

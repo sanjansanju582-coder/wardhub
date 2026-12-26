@@ -14,8 +14,11 @@ export async function GET(req: Request) {
   const url = new URL(req.url)
   const lat = Number(url.searchParams.get('lat'))
   const lng = Number(url.searchParams.get('lng'))
-  if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+  if (!url.searchParams.has('lat') || !url.searchParams.has('lng') || !Number.isFinite(lat) || !Number.isFinite(lng)) {
     return NextResponse.json({ error: 'lat and lng are required numbers' }, { status: 400 })
+  }
+  if (Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+    return NextResponse.json({ error: 'lat and lng are out of range' }, { status: 400 })
   }
   try {
     const result = await reverseGeocode(lat, lng)

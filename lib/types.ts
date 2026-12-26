@@ -124,13 +124,13 @@ export interface Stats {
 }
 
 /** Categories citizens can pick from. Order matters (shown in this order). */
-export const CATEGORIES: { id: string; label: string; emoji: string; hint: string }[] = [
-  { id: 'overflowing_bin', label: 'Overflowing bin / bulk garbage', emoji: '🗑️', hint: 'Garbage bin or pile not cleared' },
-  { id: 'blackspot', label: 'Garbage blackspot', emoji: '📍', hint: 'Recurring open dumping spot' },
-  { id: 'construction_debris', label: 'Construction debris', emoji: '🧱', hint: 'Malba / C&D waste dumped on road or vacant site' },
-  { id: 'dead_animal', label: 'Dead animal', emoji: '🐾', hint: 'Animal carcass needing removal' },
-  { id: 'open_drain', label: 'Open drain / sewage', emoji: '💧', hint: 'Blocked or overflowing drain' },
-  { id: 'other', label: 'Other sanitation issue', emoji: '📝', hint: 'Anything else the ward should fix' },
+export const CATEGORIES: { id: string; label: string; hint: string }[] = [
+  { id: 'overflowing_bin', label: 'Overflowing bin / bulk garbage', hint: 'Garbage bin or pile not cleared' },
+  { id: 'blackspot', label: 'Garbage blackspot', hint: 'Recurring open dumping spot' },
+  { id: 'construction_debris', label: 'Construction debris', hint: 'Malba / C&D waste dumped on road or vacant site' },
+  { id: 'dead_animal', label: 'Dead animal', hint: 'Animal carcass needing removal' },
+  { id: 'open_drain', label: 'Open drain / sewage', hint: 'Blocked or overflowing drain' },
+  { id: 'other', label: 'Other sanitation issue', hint: 'Anything else the ward should fix' },
 ]
 
 export const STATUSES: ReportStatus[] = [

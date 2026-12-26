@@ -63,16 +63,16 @@ export default function TrackerClient() {
     <div className="wrap-x pb-10 pt-8 md:pt-12">
       <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
         <div className="max-w-2xl">
-          <span className="kicker"><span className="live-dot" /> Public tracker · Ward 41</span>
-          <h1 className="mt-3 text-3xl font-extrabold tracking-tight sm:text-4xl">Ward 41 complaints, in the open.</h1>
+          <span className="section-label"><span className="live-dot" /> Public tracker, Ward 41</span>
+          <h1 className="mt-2 text-3xl font-extrabold sm:text-4xl">Ward 41 reports</h1>
           <p className="mt-3 text-[0.98rem] leading-relaxed text-muted">
-            Every report filed through WardHub — with its geotagged photo, status and the complaint number the BBMP chatbot returns.
-            Add <strong className="font-semibold text-ink">“I see this too”</strong> to back a neighbour&apos;s report.
+            Reports filed through WardHub, with the geotagged photo, current status and the complaint number from the BBMP chatbot.
+            Use <strong className="font-semibold text-ink">“I see this too”</strong> to back a neighbour&apos;s report.
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           <span className={`chip ${botAvailable ? 'chip-ok' : 'chip-accent'} !py-1.5`}>
-            {botAvailable === null ? 'Checking bot…' : botAvailable ? <><Wifi size={13} /> WhatsApp bot online</> : <><WifiOff size={13} /> Bot offline — manual share</>}
+            {botAvailable === null ? 'Checking bot…' : botAvailable ? <><Wifi size={13} /> WhatsApp bot online</> : <><WifiOff size={13} /> Bot offline, use manual share</>}
           </span>
           <button type="button" onClick={() => void load()} className="btn btn-outline btn-sm" disabled={refreshing} aria-label="Refresh tracker">
             <RefreshCw size={14} className={refreshing ? 'spin' : ''} /> Refresh
@@ -150,8 +150,8 @@ export default function TrackerClient() {
             <h2 className="mt-4 text-lg font-bold">{filter === 'all' ? 'No reports yet' : 'Nothing in this view'}</h2>
             <p className="mt-1.5 max-w-md text-sm text-muted">
               {filter === 'all'
-                ? 'Ward 41 is waiting for its first WardHub report. Seen garbage that needs clearing? It takes under a minute.'
-                : 'Try another filter, or file a new report.'}
+                ? 'No WardHub reports have been filed yet. Seen garbage that needs clearing? It takes under a minute.'
+                : 'No reports in this view. Try another filter or file a new report.'}
             </p>
             <div className="mt-5 flex flex-wrap justify-center gap-2">
               {filter !== 'all' && <button type="button" className="btn btn-outline" onClick={() => setFilter('all')}>Show all reports</button>}
@@ -170,8 +170,9 @@ export default function TrackerClient() {
       </div>
 
       <p className="mt-8 text-xs leading-relaxed text-muted">
-        Only reports shared publicly appear here. Phone numbers are never exposed; coordinates are rounded to ~11 m for privacy.
-        Complaint numbers are captured from the BBMP chatbot&apos;s reply. WardHub is an independent citizen project, not an official BBMP/BSWML service.
+        Only reports marked public appear here. Phone numbers are never shown. Coordinates are rounded to about 11 m. Complaint
+        numbers come from the BBMP chatbot&apos;s reply. WardHub is an independent citizen project, not an official BBMP or BSWML
+        service.
       </p>
     </div>
   )

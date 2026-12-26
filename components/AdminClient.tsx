@@ -31,8 +31,9 @@ import {
 } from 'lucide-react'
 import type { BotCommand, Report, ReportEvent, ReportStatus, Stats, WaMessage } from '@/lib/types'
 import { STAGES } from '@/lib/types'
-import { categoryEmoji, categoryLabel, formatIndianPhone, formatIST, timeAgo } from '@/lib/format'
+import { categoryLabel, formatIndianPhone, formatIST, timeAgo } from '@/lib/format'
 import StatusBadge from './StatusBadge'
+import CategoryIcon from './CategoryIcon'
 
 interface BotInfo {
   status: string
@@ -216,7 +217,9 @@ function ReportRow({
         />
         <div className="min-w-0 flex-1 basis-52">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="text-sm font-bold">{categoryEmoji(r.category)} {categoryLabel(r.category)}</span>
+            <span className="inline-flex items-center gap-1.5 text-sm font-bold">
+              <CategoryIcon id={r.category} size={15} className="text-[var(--brand-strong)]" /> {categoryLabel(r.category)}
+            </span>
             <StatusBadge status={r.status} />
             {r.complaint_id && <span className="chip chip-ok !font-mono !text-[0.68rem]">#{r.complaint_id}</span>}
             {r.is_public ? null : <span className="chip !text-[0.68rem]">Hidden</span>}
@@ -225,13 +228,13 @@ function ReportRow({
             )}
           </div>
           <div className="mt-1 truncate text-sm text-muted">{r.description}</div>
-          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted">
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-muted">
             <span className="font-mono">{r.id}</span>
-            <span>· {timeAgo(r.created_at)}</span>
-            <span>· {r.landmark || r.address || 'No landmark'}</span>
+            <span>{timeAgo(r.created_at)}</span>
+            <span>{r.landmark || r.address || 'No landmark'}</span>
             {r.reporter_phone && (
               <span className="inline-flex items-center gap-1">
-                · <Phone size={11} />
+                <Phone size={11} />
                 {showPhone ? (
                   <span className="font-mono text-ink-2">{formatIndianPhone(r.reporter_phone)}</span>
                 ) : (
@@ -276,7 +279,7 @@ function ReportRow({
               <div className="flex justify-between gap-2"><dt className="text-muted">Created</dt><dd className="text-right">{formatIST(r.created_at)}</dd></div>
               {r.address && <div className="pt-1 text-muted">{r.address}</div>}
               {r.clearit_request_id && (
-                <div className="pt-1">CLEARIT <span className="font-mono font-semibold text-ink">{r.clearit_request_id}</span> · {r.clearit_status || 'pending'}</div>
+                <div className="pt-1">CLEARIT <span className="font-mono font-semibold text-ink">{r.clearit_request_id}</span>, {r.clearit_status || 'pending'}</div>
               )}
             </dl>
           </div>
@@ -285,7 +288,7 @@ function ReportRow({
           <div className="min-w-0 space-y-4">
             {r.status !== 'cancelled' && (
               <div>
-                <div className="text-[0.7rem] font-bold uppercase tracking-wide text-muted">Ward progress (officer console)</div>
+                <div className="text-xs font-medium text-muted">Ward progress (WardHub only)</div>
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {STAGES.map((s) => {
                     const reached = r.stage >= s.n
@@ -313,7 +316,7 @@ function ReportRow({
             <div className="grid gap-3 sm:grid-cols-2">
               {/* complaint id */}
               <div className="rounded-xl border border-line bg-[var(--surface)] p-3">
-                <label className="text-[0.7rem] font-bold uppercase tracking-wide text-muted" htmlFor={`cid-${r.id}`}>BBMP complaint number</label>
+                <label className="text-xs font-medium text-muted" htmlFor={`cid-${r.id}`}>BBMP complaint number</label>
                 <div className="mt-1.5 flex gap-1.5">
                   <input
                     id={`cid-${r.id}`}
@@ -337,7 +340,7 @@ function ReportRow({
 
               {/* manual submitted */}
               <div className="rounded-xl border border-line bg-[var(--surface)] p-3">
-                <div className="text-[0.7rem] font-bold uppercase tracking-wide text-muted">Manual submission</div>
+                <div className="text-xs font-medium text-muted">Manual submission</div>
                 <p className="mt-1.5 text-[0.72rem] leading-snug text-muted">
                   Sent it yourself on WhatsApp (using the tracker&apos;s share fallback)? Mark it submitted — if the number above is filled in it is saved with it.
                 </p>
@@ -378,7 +381,7 @@ function ReportRow({
             </div>
 
             <div>
-              <div className="text-[0.7rem] font-bold uppercase tracking-wide text-muted">Events</div>
+              <div className="text-xs font-medium text-muted">Events</div>
               <ol className="mt-2 space-y-1.5">
                 {r.events.map((ev) => (
                   <li key={ev.id} className="flex gap-2 text-xs leading-snug">
@@ -474,7 +477,7 @@ export default function AdminClient() {
       })
       const d = (await res.json().catch(() => ({}))) as { error?: string }
       if (!res.ok) throw new Error(d.error || 'Command failed')
-      setNotice({ kind: 'ok', text: okText || 'Command queued — the bot worker picks it up within a couple of seconds.' })
+      setNotice({ kind: 'ok', text: okText || 'Command queued. The bot worker picks it up within a couple of seconds.' })
       await load(true)
       return true
     } catch (e) {
@@ -525,14 +528,14 @@ export default function AdminClient() {
       setNotice({ kind: 'err', text: 'Enter your WhatsApp number with country code, e.g. 919876543210.' })
       return
     }
-    await sendCommand('pair', { phone: digits }, 'Pairing requested. Watch for the 8-character code below, then enter it in WhatsApp → Linked devices → Link with phone number.')
+    await sendCommand('pair', { phone: digits }, 'Pairing requested. Watch for the 8-character code below, then enter it in WhatsApp > Linked devices > Link with phone number.')
   }
 
   async function submitReply(e: React.FormEvent) {
     e.preventDefault()
     const text = replyText.trim()
     if (!text) return
-    const ok = await sendCommand('reply', { text, reportId: replyReport || null }, 'Reply queued — it will be sent to the BBMP chat by the bot.')
+    const ok = await sendCommand('reply', { text, reportId: replyReport || null }, 'Reply queued. The bot will send it to the BBMP chat.')
     if (ok) setReplyText('')
   }
 
@@ -582,11 +585,11 @@ export default function AdminClient() {
       {/* Header */}
       <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
         <div>
-          <span className="kicker"><ShieldCheck size={14} /> Operator console</span>
-          <h1 className="mt-2 text-3xl font-extrabold tracking-tight sm:text-4xl">Bot &amp; ward console</h1>
+          <span className="section-label"><ShieldCheck size={14} /> Operator console</span>
+          <h1 className="mt-2 text-3xl font-extrabold sm:text-4xl">Bot and ward console</h1>
           <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
-            Link the WhatsApp bot, watch reports move from queue to BBMP complaint number, step in when the bot gets stuck, and read the
-            chat transcript. Everything here is private to the operator.
+            Link the WhatsApp bot, follow reports from the queue to a BBMP complaint number, step in when the bot gets stuck, and
+            read the chat transcript. Only the operator can sign in here.
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -660,9 +663,9 @@ export default function AdminClient() {
                 <span className="chip chip-brand !py-1 !font-mono">+{bot.phone}</span>
               )}
             </div>
-            <span className="text-xs text-muted">
-              {lastLoaded ? `Updated ${lastLoaded.toLocaleTimeString('en-IN')}` : ''}
-              {bot.heartbeat && bot.workerAlive ? ` · heartbeat ${timeAgo(bot.heartbeat)}` : ''}
+            <span className="flex flex-wrap items-center gap-x-2 text-xs text-muted">
+              {lastLoaded && <span>Updated {lastLoaded.toLocaleTimeString('en-IN')}</span>}
+              {bot.heartbeat && bot.workerAlive && <span>Heartbeat {timeAgo(bot.heartbeat)}</span>}
             </span>
           </div>
 
@@ -747,7 +750,7 @@ export default function AdminClient() {
                   disabled={busy || !bot.workerAlive}
                   onClick={() => {
                     if (window.confirm('Reconnect the WhatsApp bot? Any report mid-send will be flagged for attention.')) {
-                      void sendCommand('reconnect', undefined, 'Reconnect requested — the bot will restart its WhatsApp connection.')
+                      void sendCommand('reconnect', undefined, 'Reconnect requested. The bot will restart its WhatsApp connection.')
                     }
                   }}
                 >
@@ -759,7 +762,7 @@ export default function AdminClient() {
                   disabled={busy || !bot.workerAlive}
                   onClick={() => {
                     if (window.confirm('Unlink this WhatsApp number from WardHub? You will need to pair again to resume auto-submission.')) {
-                      void sendCommand('logout', undefined, 'Unlink requested — the WhatsApp session will be removed.')
+                      void sendCommand('logout', undefined, 'Unlink requested. The WhatsApp session will be removed.')
                     }
                   }}
                 >
@@ -772,7 +775,7 @@ export default function AdminClient() {
             <div className="rounded-2xl border border-line bg-[var(--surface-2)] p-4 sm:p-5">
               {bot.pairingCode ? (
                 <div>
-                  <div className="text-[0.7rem] font-bold uppercase tracking-wide text-muted">Pairing code for +{bot.pairingPhone || '…'}</div>
+                  <div className="text-xs font-medium text-muted">Pairing code for +{bot.pairingPhone || '…'}</div>
                   <div className="mt-2 flex flex-wrap items-center gap-3">
                     <span className="font-mono text-4xl font-extrabold tracking-[0.14em] text-[var(--brand-strong)] sm:text-[2.75rem]">{bot.pairingCode}</span>
                     <button
@@ -800,7 +803,7 @@ export default function AdminClient() {
                     {bot.status === 'connected'
                       ? 'Already linked. No pairing code needed.'
                       : bot.status === 'pairing'
-                        ? 'Waiting for the pairing code from WhatsApp — this usually takes 2–5 seconds…'
+                        ? 'Waiting for the pairing code from WhatsApp. This usually takes 2 to 5 seconds…'
                         : 'Request a pairing code and it will appear here in large type, valid for about a minute.'}
                   </p>
                 </div>
@@ -815,7 +818,7 @@ export default function AdminClient() {
                   {showQr && (
                     <div className="mt-3 flex flex-col items-start gap-3 sm:flex-row sm:items-center">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={bot.qrPng} alt="WhatsApp link QR code — scan from WhatsApp Linked devices" className="h-44 w-44 rounded-xl border border-line bg-white p-2" />
+                      <img src={bot.qrPng} alt="WhatsApp link QR code, scan from WhatsApp Linked devices" className="h-44 w-44 rounded-xl border border-line bg-white p-2" />
                       <p className="text-xs leading-relaxed text-muted">
                         Scan from <strong className="font-semibold text-ink-2">WhatsApp → Linked devices → Link a device</strong>. QR codes refresh every ~20 seconds;
                         if this one is stale, use the pairing code above instead. Pairing codes are more reliable for this setup.
@@ -923,7 +926,7 @@ export default function AdminClient() {
           <div className="card flex flex-col overflow-hidden">
             <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
               <h2 className="text-sm font-bold">Messages with the BBMP chatbot</h2>
-              <span className="text-xs text-muted">{data.messages.length} recent · newest first on top</span>
+              <span className="text-xs text-muted">{data.messages.length} recent, newest last</span>
             </div>
             <div className="max-h-[32rem] space-y-2.5 overflow-y-auto bg-[var(--surface-2)] p-4">
               {data.messages.length === 0 && (
@@ -937,9 +940,11 @@ export default function AdminClient() {
                     <div className={`bubble ${m.direction === 'out' ? 'bubble-out' : 'bubble-in'}`}>
                       {m.text || <span className="italic opacity-60">[{m.msg_type}]</span>}
                     </div>
-                    <div className="mt-0.5 px-1 text-[0.66rem] text-muted">
-                      {m.direction === 'out' ? 'WardHub bot →' : '← BBMP bot'} {timeAgo(m.at)} · {formatIST(m.at)}
-                      {m.report_id ? <> · <span className="font-mono">{m.report_id}</span></> : null}
+                    <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 px-1 text-[0.66rem] text-muted">
+                      <span>{m.direction === 'out' ? 'WardHub bot to BBMP' : 'BBMP bot'}</span>
+                      <span>{timeAgo(m.at)}</span>
+                      <span>{formatIST(m.at)}</span>
+                      {m.report_id ? <span className="font-mono">{m.report_id}</span> : null}
                     </div>
                   </div>
                 ))}

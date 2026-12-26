@@ -17,8 +17,8 @@ export default function Logo({ compact = false }: { compact?: boolean }) {
       <LogoMark />
       {!compact && (
         <span className="flex flex-col leading-none">
-          <span className="text-[1.12rem] font-extrabold tracking-tight text-ink">WardHub</span>
-          <span className="mt-0.5 text-[0.68rem] font-semibold uppercase tracking-[0.14em] text-muted">Ward 41 · V.V. Puram</span>
+          <span className="text-[1.12rem] font-bold tracking-tight text-ink">WardHub</span>
+          <span className="mt-0.5 text-[0.68rem] font-medium text-muted">Ward 41, V.V. Puram</span>
         </span>
       )}
     </Link>

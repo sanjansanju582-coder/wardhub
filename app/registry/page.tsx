@@ -3,7 +3,7 @@ import RegistryClient from '@/components/RegistryClient'
 
 export const metadata: Metadata = {
   title: 'Ward registry',
-  description: 'Keep the ward office, marshal and helpline numbers you rely on — saved privately in your browser.',
+  description: 'Keep ward office, marshal and helpline numbers in one place, saved privately in this browser.',
 }
 
 export default function RegistryPage() {

@@ -7,11 +7,11 @@ import PwaRegister from '@/components/PwaRegister'
 
 export const metadata: Metadata = {
   title: {
-    default: 'WardHub — Report waste issues in Ward 41, V.V. Puram',
-    template: '%s · WardHub',
+    default: 'WardHub: Report waste issues in Ward 41, V.V. Puram',
+    template: '%s | WardHub',
   },
   description:
-    'Snap a geotagged photo of garbage in Ward 41, V.V. Puram (Bengaluru) and send it straight to the BBMP/BSWML WhatsApp chatbot. Track complaints, monitor bins and learn to sort waste.',
+    'Report garbage in Ward 41, V.V. Puram (Bengaluru) with a geotagged photo sent to the BBMP/BSWML WhatsApp chatbot. Track complaints, view the waste monitor and learn to sort waste.',
   applicationName: 'WardHub',
   manifest: '/manifest.webmanifest',
   appleWebApp: { capable: true, statusBarStyle: 'default', title: 'WardHub' },

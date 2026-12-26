@@ -115,11 +115,11 @@ export default function RegistryClient() {
   return (
     <div className="wrap-x pb-10 pt-8 md:pt-12">
       <div className="max-w-2xl">
-        <span className="kicker"><BookOpen size={14} /> Ward registry</span>
-        <h1 className="mt-3 text-3xl font-extrabold tracking-tight sm:text-4xl">The numbers you actually need.</h1>
+        <span className="section-label"><BookOpen size={14} /> Ward registry</span>
+        <h1 className="mt-2 text-3xl font-extrabold sm:text-4xl">Ward contacts</h1>
         <p className="mt-3 text-[0.98rem] leading-relaxed text-muted">
-          Keep the ward office, marshal and helpline numbers you rely on in one place. Saved in this browser only — nothing is uploaded
-          to WardHub&apos;s server.
+          Keep the ward office, marshal and helpline numbers you use in one place. Saved in this browser only. Nothing is uploaded
+          to the WardHub server.
         </p>
       </div>
 
@@ -167,8 +167,8 @@ export default function RegistryClient() {
           <div className="border-t border-line bg-[var(--surface-2)] px-5 py-4 sm:px-6">
             <h3 className="text-sm font-bold">From the original WardHub demo</h3>
             <p className="mt-1 text-xs leading-relaxed text-muted">
-              These marshal contacts shipped with the old ward demo. They are <strong className="font-semibold text-ink-2">not verified</strong> as
-              current — confirm with the ward office before relying on them.
+              These marshal contacts came with the old ward demo. They are <strong className="font-semibold text-ink-2">not verified</strong> as
+              current. Check with the ward office before relying on them.
             </p>
             <ul className="mt-3 space-y-2">
               {SAMPLE_CONTACTS.map((c) => (
@@ -177,7 +177,7 @@ export default function RegistryClient() {
                     <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--surface-2)] text-muted"><UserRound size={15} /></span>
                     <div className="leading-tight">
                       <div className="text-sm font-semibold">{c.name}</div>
-                      <div className="text-xs text-muted">{c.role} · {formatPhone(c.phone)}</div>
+                      <div className="text-xs text-muted">{c.role}, {formatPhone(c.phone)}</div>
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5">
@@ -211,7 +211,7 @@ export default function RegistryClient() {
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4 sm:px-6">
               <div>
                 <h2 className="text-base font-bold">Your registry</h2>
-                <p className="mt-0.5 text-xs text-muted">{entries.length} {entries.length === 1 ? 'contact' : 'contacts'} · saved on this device</p>
+                <p className="mt-0.5 text-xs text-muted">{entries.length} {entries.length === 1 ? 'contact' : 'contacts'}, saved on this device</p>
               </div>
               <div className="flex items-center gap-2">
                 {entries.length > 0 && (
@@ -269,13 +269,13 @@ export default function RegistryClient() {
 
           <section className="card overflow-hidden">
             <div className="border-b border-line px-5 py-4 sm:px-6">
-              <h2 className="text-base font-bold">Official numbers that always work</h2>
-              <p className="mt-0.5 text-xs text-muted">Built into WardHub — no need to save these.</p>
+              <h2 className="text-base font-bold">Official numbers</h2>
+              <p className="mt-0.5 text-xs text-muted">Built into WardHub, so you do not need to save them.</p>
             </div>
             <ul className="divide-y divide-[var(--line)]">
               {[
-                { name: 'BBMP helpline', sub: '24×7 toll-free · complaints & follow-up', tel: OFFICIAL.helpline, label: OFFICIAL.helpline },
-                { name: 'BSWML WhatsApp chatbot', sub: 'Say Hi → photo → location → phone', tel: OFFICIAL.waNumberDisplay.replace(/\D/g, ''), label: OFFICIAL.waNumberDisplay, wa: '919448197197' },
+                { name: 'BBMP helpline', sub: 'Toll-free, 24×7. Complaints and follow-up.', tel: OFFICIAL.helpline, label: OFFICIAL.helpline },
+                { name: 'BSWML WhatsApp chatbot', sub: 'Say Hi, then send a photo, location and phone number.', tel: OFFICIAL.waNumberDisplay.replace(/\D/g, ''), label: OFFICIAL.waNumberDisplay, wa: '919448197197' },
               ].map((o) => (
                 <li key={o.name} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 sm:px-6">
                   <div>
@@ -294,8 +294,8 @@ export default function RegistryClient() {
               <Info size={15} className="mt-0.5 shrink-0 text-[var(--brand-strong)]" />
               <span>
                 This registry is a personal address book, not an official directory. To send a real complaint to BBMP, use the{' '}
-                <Link href="/report" className="font-semibold text-ink-2 underline decoration-[var(--line-strong)] underline-offset-2">report page</Link> —
-                it goes straight to the official WhatsApp chatbot.
+                <Link href="/report" className="font-semibold text-ink-2 underline decoration-[var(--line-strong)] underline-offset-2">report page</Link>.
+                It goes to the official WhatsApp chatbot.
               </span>
             </div>
           </section>

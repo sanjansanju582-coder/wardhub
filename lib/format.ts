@@ -4,10 +4,6 @@ export function categoryLabel(id: string): string {
   return CATEGORIES.find((c) => c.id === id)?.label ?? 'Sanitation issue'
 }
 
-export function categoryEmoji(id: string): string {
-  return CATEGORIES.find((c) => c.id === id)?.emoji ?? '📝'
-}
-
 const STATUS_LABELS: Record<ReportStatus, string> = {
   queued: 'Queued for WhatsApp',
   sending: 'Sending to BBMP',
