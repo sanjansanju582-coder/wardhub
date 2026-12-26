@@ -10,6 +10,7 @@
     "build": "next build",
     "start": "next start",
     "bot": "tsx bot/index.ts",
+    "bot:hosted": "tsx --env-file=.env.hosted.local bot/index.ts",
     "test": "tsx --test tests/*.test.ts",
     "typecheck": "tsc --noEmit",
     "icons": "node scripts/gen-icons.mjs"

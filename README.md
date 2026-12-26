@@ -35,7 +35,9 @@ Citizen fills /report
        local dev: SQLite row in data/wardhub.db + photo in data/uploads/
        hosted (Vercel): row in Turso + private photo in Vercel Blob
 
-Bot worker (bot/index.ts, separate Node process, local SQLite only)
+Bot worker (bot/index.ts, separate Node process sharing lib/db.ts)
+  -> local dev: same SQLite file + data/uploads folder as the web app
+  -> hosted: talks to the same Turso database + private Vercel Blob store as Vercel
   -> claims the next queued report, one at a time, with a gap between sends
   -> messages the BBMP chatbot "Hi" and follows its prompts:
        photo prompt    -> sends the watermarked image with a caption
@@ -68,7 +70,8 @@ Open <http://localhost:3000>. The bot worker logs to the same terminal.
 |---|---|
 | `npm run dev` | Web app and bot worker together |
 | `npm run dev:web` | Web app only |
-| `npm run dev:bot` / `npm run bot` | WhatsApp bot worker only |
+| `npm run dev:bot` / `npm run bot` | WhatsApp bot worker only (local SQLite data) |
+| `npm run bot:hosted` | WhatsApp bot worker for the hosted site (Turso + Blob from `.env.hosted.local`, see below) |
 | `npm run build` then `npm start` | Production build and server (run the bot separately with `npm run bot`) |
 | `npm test` | Unit tests for the WhatsApp flow state machine (22 tests) |
 | `npm run typecheck` | TypeScript check |
@@ -102,20 +105,49 @@ vercel deploy --prod --yes
 ```
 
 **What does not run on Vercel:** the WhatsApp bot worker is a long-running Baileys process with a persistent
-`data/bot-auth` session. Serverless functions cannot host it, and the worker currently reads/writes local SQLite only.
-So on the hosted site the hero and `/admin` show the bot as offline; reports stay queued until the operator marks them
-submitted manually, and citizens can use the tracker's **Share photo + text** / **Open chat + text** fallbacks.
-Auto-send still works in the local setup (`npm run dev`), not against the hosted Turso database. Running the bot against
-the hosted site would require moving the worker to a persistent host and replacing its `lib/db-local.ts` calls with
-the async Turso/Typescript data layer.
+WhatsApp session (`bot-auth`). Serverless functions cannot host it. The worker itself now speaks the same async
+data layer as the web app, so it can run against the hosted Turso database + Blob store from any computer (or a
+persistent Node host) that stays online. While no worker is sending heartbeats, the hosted hero and `/admin` show the
+bot as offline, **Request pairing code** stays disabled, and reports stay queued for manual share (`Share photo + text`,
+`Open chat + text`, call 1533) until a worker is started.
+
+#### Run the worker for the hosted site
+
+On the computer that will run the bot (it must stay awake and online while auto-submission should work):
+
+1. `vercel login` and `vercel link` to the WardHub project, then `vercel env pull .env.vercel.local --environment production`.
+2. Create `.env.hosted.local` (gitignored) with:
+
+   ```ini
+   WARDHUB_HOSTED=1
+   TURSO_DATABASE_URL=...        # from .env.vercel.local
+   TURSO_AUTH_TOKEN=...          # from .env.vercel.local
+   BLOB_READ_WRITE_TOKEN=...     # from .env.vercel.local (static read-write token for wardhub-uploads)
+   BBMP_WA_NUMBER=919448197197
+   CLEARIT_ENABLED=0
+   BOT_AUTH_DIR=data/bot-auth-hosted
+   ```
+
+   The static `BLOB_READ_WRITE_TOKEN` is written to the Vercel project with
+   `vercel storage update wardhub-uploads --add-rw-token --environment production --environment preview --environment development --yes`.
+   If your `.env.local` has Turso/Blob variables, do not copy those into `.env.hosted.local`; the hosted profile
+   deliberately skips `.env.local`.
+3. `npm run bot:hosted`. The log shows `data store: remote (Turso + Blob)` and the deployed `/admin` should switch to
+   **Worker running** within a few seconds. Pair the number from the deployed `/admin` as described below.
+
+The WhatsApp session for the hosted worker is kept locally in `data/bot-auth-hosted/` (separate from the local dev
+worker's `data/bot-auth/`). To run the worker on a cloud host instead, deploy `bot/index.ts` as a long-running Node
+service with the same environment variables and persistent storage mounted for `BOT_AUTH_DIR`.
 
 The hosted app was checked with HTTP smoke tests and a real Chrome (Playwright) run covering home, photo upload with
 live GPS, watermark, submission, tracker voting, `/admin` PIN login, operator hide/cancel and anonymous hidden-report 404s.
 
 ### Pair the WhatsApp bot
 
-1. Start the app and worker (`npm run dev`).
-2. Open `/admin` and sign in with `ADMIN_PIN` (the example file uses `2026`).
+1. Start a worker: `npm run dev` for local development (web + bot on <http://localhost:3000>), or
+   `npm run bot:hosted` to serve the deployed site (<https://wardhub-lake.vercel.app>).
+2. Open `/admin` and sign in with `ADMIN_PIN` (the example file uses `2026`). The **Request pairing code** button is
+   enabled only while the worker is sending heartbeats (**Worker running**).
 3. Enter your WhatsApp number with country code (e.g. `919876543210`) and click **Request pairing code**.
 4. An 8-character code (e.g. `ABCD-EFGH`) appears in the console. On the phone with that number open
    **WhatsApp > Settings > Linked devices > Link a device > Link with phone number** and enter the code.
@@ -130,7 +162,10 @@ Notes:
 - Keep the worker machine awake and online while auto-submission should work. If the worker restarts mid-send, that report is
   flagged **needs_attention** rather than retried silently.
 - To unlink, use **Unlink number** on `/admin` or log out the linked device from the phone. The session files in
-  `data/bot-auth/` are deleted.
+  `data/bot-auth/` (local worker) or `data/bot-auth-hosted/` (hosted worker) are deleted.
+- Only one worker should be linked to the WhatsApp number, and only one worker should run against the hosted database at
+  a time. It keeps the deployed site's pairing and auto-send working only while that worker process (and its computer) is
+  online.
 
 ---
 
@@ -258,10 +293,10 @@ app/
     admin/{login,logout,overview,command,report}/  operator API
 bot/
   index.ts                                 Baileys worker: pairing/QR, flow runner, commands, CLEARIT, heartbeat
-  env.ts                                   loads .env.local for the worker
+  env.ts                                   loads .env.local (or .env.hosted.local with WARDHUB_HOSTED=1) for the worker
 lib/
   db.ts                                    async data layer: Turso on Vercel, local SQLite in dev
-  db-local.ts                              better-sqlite3 schema and queries used by local mode and the bot worker
+  db-local.ts                              better-sqlite3 schema and queries used when TURSO_DATABASE_URL is unset
   photos.ts                                local uploads or private Vercel Blob
   flow.ts                                  WhatsApp conversation state machine
   format.ts                                IST formatting, map/wa links, complaint text builders
@@ -289,8 +324,8 @@ The old static demo (`index.html`, `app.js`, `style.css`) is preserved on `main`
 - **PWA**: installable, with icons and a minimal service worker; there is no offline report queue, because photos need a
   network connection to upload.
 - The `/registry` contacts from the original demo are not verified official data.
-- **Vercel bot**: the hosted deployment cannot run the Baileys worker, so auto-send is offline there (see the deployment
-  section above).
+- **Vercel bot**: Vercel serverless functions cannot host the long-running Baileys worker, so auto-send on the hosted
+  site works only while `npm run bot:hosted` (or a persistent Node host) is running against Turso + Blob.
 
 ---
 

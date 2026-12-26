@@ -31,7 +31,28 @@ import {
   type WASocket,
 } from 'baileys'
 import type { ConnectionState } from 'baileys'
-import { BOT_AUTH_DIR, UPLOAD_DIR, addEvent, claimNextQueuedReport, clearBotState, finishCommand, findRecentReportForComplaintId, getBotState, getDb, getReport, logWaMessage, markFailed, markNeedsAttention, markSubmitted, pendingCommands, setBotState, setFlowState, updateReport } from '../lib/db-local'
+import { BOT_AUTH_DIR } from '../lib/db-local'
+import {
+  addEvent,
+  claimNextClearitReport,
+  claimNextQueuedReport,
+  clearBotState,
+  finishCommand,
+  findRecentReportForComplaintId,
+  getBotState,
+  getReport,
+  logWaMessage,
+  markFailed,
+  markNeedsAttention,
+  markSubmitted,
+  pendingCommands,
+  recoverInterruptedReports,
+  setBotState,
+  setFlowState,
+  updateReport,
+  usingRemoteDb,
+} from '../lib/db'
+import { loadPhoto } from '../lib/photos'
 import { classifyInbound, nextAction, bumpCounter, FLOW_STEP_LABELS, type Action, type FlowCounters } from '../lib/flow'
 import { buildComplaintText, buildPhoneMessage, categoryLabel, WARD } from '../lib/format'
 import type { BotCommand, FlowState, Report } from '../lib/types'
@@ -83,18 +104,18 @@ function logErr(...args: unknown[]) {
   console.error('[bot]', ...args)
 }
 
-function isConnected(): boolean {
-  return !!sock && getBotState('status') === 'connected'
+async function isConnected(): Promise<boolean> {
+  return !!sock && (await getBotState('status')) === 'connected'
 }
 
-function setActive(reportId: string) {
+async function setActive(reportId: string) {
   active = { reportId, counters: { ...EMPTY_COUNTERS } }
-  setBotState('active_report', reportId)
+  await setBotState('active_report', reportId)
 }
 
-function clearActive() {
+async function clearActive() {
   active = null
-  setBotState('active_report', null)
+  await setBotState('active_report', null)
 }
 
 function clearAuthDir() {
@@ -104,13 +125,6 @@ function clearAuthDir() {
     // best effort
   }
   fs.mkdirSync(BOT_AUTH_DIR, { recursive: true })
-}
-
-function mimeFor(file: string): string {
-  const ext = file.split('.').pop()?.toLowerCase()
-  if (ext === 'png') return 'image/png'
-  if (ext === 'webp') return 'image/webp'
-  return 'image/jpeg'
 }
 
 function isBbmpChat(jid: string | null | undefined): boolean {
@@ -131,7 +145,7 @@ async function sendText(jid: string, text: string, reportId: string | null): Pro
   if (!s) throw new Error('WhatsApp is not connected')
   await gap()
   const sent = await s.sendMessage(jid, { text })
-  logWaMessage({
+  await logWaMessage({
     direction: 'out',
     chat_jid: jid,
     text,
@@ -142,19 +156,19 @@ async function sendText(jid: string, text: string, reportId: string | null): Pro
   return sent?.key?.id
 }
 
-async function sendImage(jid: string, file: string, caption: string, reportId: string | null): Promise<void> {
+async function sendImage(jid: string, data: Uint8Array, mimetype: string, fileName: string, caption: string, reportId: string | null): Promise<void> {
   const s = sock
   if (!s) throw new Error('WhatsApp is not connected')
-  const buf = fs.readFileSync(file)
+  const buf = Buffer.from(data)
   await gap()
-  const sent = await s.sendMessage(jid, { image: buf, caption, mimetype: mimeFor(file) })
-  logWaMessage({
+  const sent = await s.sendMessage(jid, { image: buf, caption, mimetype })
+  await logWaMessage({
     direction: 'out',
     chat_jid: jid,
     text: caption,
     msg_type: 'image',
     report_id: reportId,
-    raw: JSON.stringify({ id: sent?.key?.id ?? null, bytes: buf.length, file: path.basename(file) }),
+    raw: JSON.stringify({ id: sent?.key?.id ?? null, bytes: buf.length, file: fileName }),
   })
 }
 
@@ -165,7 +179,7 @@ async function sendLocation(jid: string, lat: number, lng: number, name: string,
   const sent = await s.sendMessage(jid, {
     location: { degreesLatitude: lat, degreesLongitude: lng, name: name.slice(0, 120), address: address.slice(0, 200) },
   })
-  logWaMessage({
+  await logWaMessage({
     direction: 'out',
     chat_jid: jid,
     text: `[live location pin] ${name} — ${lat.toFixed(5)}, ${lng.toFixed(5)}`,
@@ -182,25 +196,25 @@ async function executeAction(report: Report, action: Action): Promise<void> {
   switch (action.type) {
     case 'wait':
       // The bot is chatty (acks/greetings): reset the inactivity timer.
-      updateReport(id, { flow_updated_at: nowIso() })
+      await updateReport(id, { flow_updated_at: nowIso() })
       return
 
     case 'handoff':
-      markNeedsAttention(id, action.reason)
-      clearActive()
+      await markNeedsAttention(id, action.reason)
+      await clearActive()
       return
 
     case 'done':
-      markSubmitted(id, action.complaintId, action.reason)
-      addEvent(id, 'whatsapp', action.complaintId ? `BBMP complaint number: ${action.complaintId}` : 'BBMP bot confirmed the complaint is registered')
-      clearActive()
+      await markSubmitted(id, action.complaintId, action.reason)
+      await addEvent(id, 'whatsapp', action.complaintId ? `BBMP complaint number: ${action.complaintId}` : 'BBMP bot confirmed the complaint is registered')
+      await clearActive()
       return
 
     case 'send_image': {
       const counters = active?.counters ?? { ...EMPTY_COUNTERS }
       const nextCounters = bumpCounter(counters, report.flow_state, action)
-      const file = path.join(UPLOAD_DIR, path.basename(report.photo_file))
-      if (!fs.existsSync(file)) throw new Error('The report photo is missing on the server.')
+      const photo = await loadPhoto(report.photo_file)
+      if (!photo) throw new Error('The report photo is missing on the server.')
       const caption = buildComplaintText({
         category: report.category,
         description: report.description,
@@ -209,15 +223,15 @@ async function executeAction(report: Report, action: Action): Promise<void> {
         lat: report.lat,
         lng: report.lng,
       })
-      await sendImage(BBMP_JID, file, caption, id)
-      applySentState(report, 'photo_sent', 'Geotagged photo sent to the BBMP bot', nextCounters)
+      await sendImage(BBMP_JID, photo.data, photo.contentType, path.basename(report.photo_file), caption, id)
+      await applySentState(report, 'photo_sent', 'Geotagged photo sent to the BBMP bot', nextCounters)
       return
     }
 
     case 'send_location': {
       if (report.lat == null || report.lng == null) {
-        markNeedsAttention(id, 'The BBMP bot asked for a location pin, but this report has no coordinates. Reply manually with the address.')
-        clearActive()
+        await markNeedsAttention(id, 'The BBMP bot asked for a location pin, but this report has no coordinates. Reply manually with the address.')
+        await clearActive()
         return
       }
       const counters = active?.counters ?? { ...EMPTY_COUNTERS }
@@ -225,25 +239,25 @@ async function executeAction(report: Report, action: Action): Promise<void> {
       const name = `Ward ${WARD.number}: ${categoryLabel(report.category)}`
       const address = report.address || report.landmark || `Ward ${WARD.number}, ${WARD.name}, ${WARD.city}`
       await sendLocation(BBMP_JID, report.lat, report.lng, name, address, id)
-      applySentState(report, 'location_sent', 'Location pin sent to the BBMP bot', nextCounters)
+      await applySentState(report, 'location_sent', 'Location pin sent to the BBMP bot', nextCounters)
       return
     }
 
     case 'send_phone': {
       const counters = active?.counters ?? { ...EMPTY_COUNTERS }
       const nextCounters = bumpCounter(counters, report.flow_state, action)
-      const fresh = getReport(id) ?? report
+      const fresh = (await getReport(id)) ?? report
       await sendText(BBMP_JID, buildPhoneMessage(fresh), id)
-      applySentState(report, 'phone_sent', 'Contact details sent — waiting for the BBMP confirmation', nextCounters)
+      await applySentState(report, 'phone_sent', 'Contact details sent — waiting for the BBMP confirmation', nextCounters)
       return
     }
   }
 }
 
-function applySentState(report: Report, state: FlowState, eventMessage: string, counters: FlowCounters) {
-  setFlowState(report.id, state)
-  updateReport(report.id, { status_detail: FLOW_STEP_LABELS[state] })
-  addEvent(report.id, 'whatsapp', eventMessage)
+async function applySentState(report: Report, state: FlowState, eventMessage: string, counters: FlowCounters) {
+  await setFlowState(report.id, state)
+  await updateReport(report.id, { status_detail: FLOW_STEP_LABELS[state] })
+  await addEvent(report.id, 'whatsapp', eventMessage)
   if (active?.reportId === report.id) active.counters = counters
 }
 
@@ -346,7 +360,7 @@ function extractInbound(msg: WAMessage): { text: string; type: string } {
   return { text: String(text || '').trim(), type }
 }
 
-function handleUpsert(ev: { messages: WAMessage[]; type: string }) {
+async function handleUpsert(ev: { messages: WAMessage[]; type: string }) {
   if (ev.type !== 'notify') return
   for (const msg of ev.messages) {
     try {
@@ -357,7 +371,7 @@ function handleUpsert(ev: { messages: WAMessage[]; type: string }) {
       if (!isBbmpChat(remote) && !isBbmpChat(alt)) continue
       const { text, type } = extractInbound(msg)
       if (type === 'reactionMessage' || type === 'protocolMessage' || type === 'senderKeyDistributionMessage' || type === 'none') continue
-      logWaMessage({
+      await logWaMessage({
         direction: 'in',
         chat_jid: BBMP_JID,
         text: text || `[${type}]`,
@@ -389,15 +403,15 @@ function flushBatch() {
 
 async function processInbound(text: string) {
   const classification = classifyInbound(text)
-  const report = active ? getReport(active.reportId) : null
+  const report = active ? await getReport(active.reportId) : null
 
   if (report && report.status === 'sending' && active) {
     const action = nextAction(report.flow_state, classification, active.counters)
     try {
       await executeAction(report, action)
     } catch (e) {
-      markNeedsAttention(report.id, `Could not complete the next step automatically: ${(e as Error).message}`)
-      clearActive()
+      await markNeedsAttention(report.id, `Could not complete the next step automatically: ${(e as Error).message}`)
+      await clearActive()
     }
     return
   }
@@ -405,14 +419,14 @@ async function processInbound(text: string) {
   // No active submission: a late confirmation / complaint number can still be
   // attached to a recent report that is missing its complaint id.
   if (classification.complaintId) {
-    const recent = findRecentReportForComplaintId(30)
+    const recent = await findRecentReportForComplaintId(30)
     if (recent) {
       if (recent.status === 'needs_attention') {
-        markSubmitted(recent.id, classification.complaintId, `BBMP complaint ${classification.complaintId} registered`)
-        addEvent(recent.id, 'whatsapp', `BBMP complaint number: ${classification.complaintId}`)
+        await markSubmitted(recent.id, classification.complaintId, `BBMP complaint ${classification.complaintId} registered`)
+        await addEvent(recent.id, 'whatsapp', `BBMP complaint number: ${classification.complaintId}`)
       } else {
-        updateReport(recent.id, { complaint_id: classification.complaintId })
-        addEvent(recent.id, 'whatsapp', `BBMP complaint number: ${classification.complaintId}`)
+        await updateReport(recent.id, { complaint_id: classification.complaintId })
+        await addEvent(recent.id, 'whatsapp', `BBMP complaint number: ${classification.complaintId}`)
       }
     }
   }
@@ -435,8 +449,8 @@ async function connect(): Promise<void> {
     }
     sock = null
   }
-  setBotState('heartbeat', nowIso())
-  setBotState('status', pairingPhone ? 'pairing' : 'connecting')
+  await setBotState('heartbeat', nowIso())
+  await setBotState('status', pairingPhone ? 'pairing' : 'connecting')
 
   try {
     fs.mkdirSync(BOT_AUTH_DIR, { recursive: true })
@@ -467,14 +481,14 @@ async function connect(): Promise<void> {
     })
     s.ev.on('connection.update', (u) => {
       if (gen !== connGen) return
-      void handleConnectionUpdate(u, s, gen)
+      void handleConnectionUpdate(u, s, gen).catch((e) => logErr('connection update error', e))
     })
     s.ev.on('messages.upsert', (ev) => {
       if (gen !== connGen) return
-      handleUpsert(ev)
+      void handleUpsert(ev).catch((e) => logErr('failed to handle inbound message', e))
     })
 
-    if (pairingPhone) {
+    if (pairingPhone && !state.creds.registered) {
       const phone = pairingPhone
       // Give the websocket a moment to come up, then ask for the pairing code.
       setTimeout(() => {
@@ -482,8 +496,8 @@ async function connect(): Promise<void> {
       }, 2500)
     }
   } catch (e) {
-    setBotState('last_error', `Failed to start the WhatsApp connection: ${(e as Error).message}`)
-    setBotState('status', 'error')
+    await setBotState('last_error', `Failed to start the WhatsApp connection: ${(e as Error).message}`)
+    await setBotState('status', 'error')
     scheduleReconnect()
   }
 }
@@ -495,18 +509,18 @@ async function requestPairing(phone: string, s: WASocket, gen: number) {
     const raw = await s.requestPairingCode(phone)
     if (gen !== connGen) return
     const code = raw.length === 8 ? `${raw.slice(0, 4)}-${raw.slice(4)}` : raw
-    setBotState('pairing_code', code)
-    setBotState('pairing_phone', phone)
-    setBotState('status', 'pairing')
-    setBotState('last_error', null)
+    await setBotState('pairing_code', code)
+    await setBotState('pairing_phone', phone)
+    await setBotState('status', 'pairing')
+    await setBotState('last_error', null)
     console.log(`[bot] pairing code generated for ${phone.slice(0, 4)}… (valid for about a minute)`)
   } catch (e) {
     if (gen !== connGen) return
     pairingInFlight = false
     pairingPhone = null
-    setBotState('pairing_code', null)
-    setBotState('status', 'error')
-    setBotState('last_error', `Pairing failed: ${(e as Error).message}. Wait a few seconds and request a new code.`)
+    await setBotState('pairing_code', null)
+    await setBotState('status', 'error')
+    await setBotState('last_error', `Pairing failed: ${(e as Error).message}. Wait a few seconds and request a new code.`)
     logErr('pairing failed', (e as Error).message)
     scheduleReconnect()
   }
@@ -519,9 +533,9 @@ async function handleConnectionUpdate(u: Partial<ConnectionState>, s: WASocket, 
     try {
       const png = await QRCode.toDataURL(u.qr, { width: 260, margin: 1, errorCorrectionLevel: 'M' })
       if (gen === connGen) {
-        setBotState('qr_png', png)
-        if (getBotState('status') !== 'pairing') setBotState('status', 'awaiting_qr')
-        setBotState('last_error', null)
+        await setBotState('qr_png', png)
+        if ((await getBotState('status')) !== 'pairing') await setBotState('status', 'awaiting_qr')
+        await setBotState('last_error', null)
       }
     } catch (e) {
       logErr('QR generation failed', e)
@@ -532,16 +546,16 @@ async function handleConnectionUpdate(u: Partial<ConnectionState>, s: WASocket, 
     reconnectAttempts = 0
     const me = s.user?.id || ''
     const phone = me.split('@')[0].split(':')[0] || null
-    const firstConnect = getBotState('status') !== 'connected'
-    setBotState('status', 'connected')
-    setBotState('phone', phone)
-    setBotState('heartbeat', nowIso())
-    if (firstConnect || !getBotState('connected_at')) setBotState('connected_at', nowIso())
-    setBotState('last_error', null)
-    setBotState('qr_png', null)
-    setBotState('pairing_code', null)
-    setBotState('pairing_phone', null)
-    setBotState('active_report', null)
+    const firstConnect = (await getBotState('status')) !== 'connected'
+    await setBotState('status', 'connected')
+    await setBotState('phone', phone)
+    await setBotState('heartbeat', nowIso())
+    if (firstConnect || !(await getBotState('connected_at'))) await setBotState('connected_at', nowIso())
+    await setBotState('last_error', null)
+    await setBotState('qr_png', null)
+    await setBotState('pairing_code', null)
+    await setBotState('pairing_phone', null)
+    await setBotState('active_report', null)
     pairingPhone = null
     pairingInFlight = false
     console.log(`[bot] WhatsApp connected as ${phone ?? 'unknown'}`)
@@ -560,36 +574,36 @@ async function handleConnectionUpdate(u: Partial<ConnectionState>, s: WASocket, 
       return
     }
     if (code === DisconnectReason.connectionReplaced) {
-      failActiveOnDisconnect('The WhatsApp session was replaced by another session.')
-      setBotState('status', 'error')
-      setBotState('last_error', 'This WhatsApp session was replaced by another WhatsApp Web/desktop session. Click Reconnect to link again.')
+      await failActiveOnDisconnect('The WhatsApp session was replaced by another session.')
+      await setBotState('status', 'error')
+      await setBotState('last_error', 'This WhatsApp session was replaced by another WhatsApp Web/desktop session. Click Reconnect to link again.')
       return
     }
 
     // Transient close (network, QR timeout, pairing not completed...)
-    failActiveOnDisconnect('The WhatsApp connection dropped while this report was being sent.')
+    await failActiveOnDisconnect('The WhatsApp connection dropped while this report was being sent.')
     try {
       s.end(undefined)
     } catch {
       // ignore
     }
-    setBotState('status', pairingPhone ? 'pairing' : 'reconnecting')
-    setBotState('qr_png', null)
+    await setBotState('status', pairingPhone ? 'pairing' : 'reconnecting')
+    await setBotState('qr_png', null)
     scheduleReconnect()
   }
 }
 
-function failActiveOnDisconnect(reason: string) {
+async function failActiveOnDisconnect(reason: string) {
   // An active submission cannot continue without a live connection.
   if (active) {
-    const r = getReport(active.reportId)
-    if (r && r.status === 'sending') markNeedsAttention(r.id, reason)
-    clearActive()
+    const r = await getReport(active.reportId)
+    if (r && r.status === 'sending') await markNeedsAttention(r.id, reason)
+    await clearActive()
   }
 }
 
 async function handleLoggedOut(message: string) {
-  failActiveOnDisconnect('WhatsApp logged out while this report was being sent.')
+  await failActiveOnDisconnect('WhatsApp logged out while this report was being sent.')
   clearAuthDir()
   await resetAfterUnlink(message)
 }
@@ -597,10 +611,10 @@ async function handleLoggedOut(message: string) {
 async function resetAfterUnlink(message: string | null) {
   pairingPhone = null
   pairingInFlight = false
-  clearBotState(['pairing_code', 'pairing_phone', 'qr_png', 'phone', 'connected_at', 'active_report'])
-  setBotState('status', 'unlinked')
-  setBotState('last_error', message)
-  clearActive()
+  await clearBotState(['pairing_code', 'pairing_phone', 'qr_png', 'phone', 'connected_at', 'active_report'])
+  await setBotState('status', 'unlinked')
+  await setBotState('last_error', message)
+  await clearActive()
 }
 
 function scheduleReconnect() {
@@ -616,12 +630,16 @@ function scheduleReconnect() {
 /* ------------------------------ commands ------------------------------ */
 
 async function processCommands() {
-  for (const cmd of pendingCommands()) {
+  for (const cmd of await pendingCommands()) {
     try {
       const result = await runCommand(cmd)
-      finishCommand(cmd.id, 'done', result)
+      await finishCommand(cmd.id, 'done', result)
     } catch (e) {
-      finishCommand(cmd.id, 'error', (e as Error).message || 'Command failed')
+      try {
+        await finishCommand(cmd.id, 'error', (e as Error).message || 'Command failed')
+      } catch (finishErr) {
+        logErr('could not record command failure', finishErr)
+      }
     }
   }
 }
@@ -630,18 +648,18 @@ async function runCommand(cmd: BotCommand): Promise<string> {
   switch (cmd.type) {
     case 'pair': {
       if (!cmd.payload) throw new Error('Missing phone number for pairing.')
-      if (isConnected()) throw new Error('This WhatsApp number is already linked. Log out first to link a different number.')
+      if (await isConnected()) throw new Error('This WhatsApp number is already linked. Log out first to link a different number.')
       pairingPhone = cmd.payload
       pairingInFlight = false
       clearAuthDir()
-      clearBotState(['pairing_code', 'pairing_phone', 'qr_png', 'last_error'])
-      setBotState('status', 'pairing')
-      setBotState('heartbeat', nowIso())
+      await clearBotState(['pairing_code', 'pairing_phone', 'qr_png', 'last_error'])
+      await setBotState('status', 'pairing')
+      await setBotState('heartbeat', nowIso())
       await connect()
       return 'Pairing started. The 8-character code will appear here in a few seconds.'
     }
     case 'logout': {
-      if (sock && getBotState('status') === 'connected') {
+      if (sock && (await getBotState('status')) === 'connected') {
         try {
           await sock.logout()
         } catch {
@@ -662,12 +680,12 @@ async function runCommand(cmd: BotCommand): Promise<string> {
       pairingPhone = null
       pairingInFlight = false
       reconnectAttempts = 0
-      setBotState('last_error', null)
+      await setBotState('last_error', null)
       await connect()
       return 'Reconnecting to WhatsApp…'
     }
     case 'reply': {
-      if (!isConnected()) throw new Error('WhatsApp is not connected. Link your number first.')
+      if (!(await isConnected())) throw new Error('WhatsApp is not connected. Link your number first.')
       let parsed: { text?: string; reportId?: string | null } = {}
       try {
         parsed = JSON.parse(cmd.payload || '{}')
@@ -677,7 +695,7 @@ async function runCommand(cmd: BotCommand): Promise<string> {
       const text = String(parsed.text || '').trim()
       if (!text) throw new Error('Reply text is empty.')
       await sendText(BBMP_JID, text, parsed.reportId || null)
-      if (parsed.reportId) addEvent(parsed.reportId, 'whatsapp', `Manual reply from admin: ${text.slice(0, 160)}`)
+      if (parsed.reportId) await addEvent(parsed.reportId, 'whatsapp', `Manual reply from admin: ${text.slice(0, 160)}`)
       return 'Reply sent to the BBMP chat.'
     }
     default:
@@ -692,7 +710,7 @@ async function poll() {
   pollBusy = true
   try {
     await processCommands()
-    if (isConnected()) await driveFlows()
+    if (await isConnected()) await driveFlows()
     if (!closing) void driveClearit()
   } catch (e) {
     logErr('poll error', e)
@@ -703,28 +721,28 @@ async function poll() {
 
 async function driveFlows() {
   // Reconcile in-memory active report with the database first.
-  let r = active ? getReport(active.reportId) : null
+  let r = active ? await getReport(active.reportId) : null
   if (active && (!r || r.status !== 'sending')) {
-    clearActive()
+    await clearActive()
     r = null
   }
 
   if (!r) {
     // Small pause between consecutive reports — keeps the linked number safe.
     if (Date.now() - lastOutboundAt < MIN_GAP_MS) return
-    const next = claimNextQueuedReport()
+    const next = await claimNextQueuedReport()
     if (!next) return
-    setActive(next.id)
+    await setActive(next.id)
     try {
       await sendText(BBMP_JID, 'Hi', next.id)
-      setFlowState(next.id, 'starting')
-      updateReport(next.id, { status_detail: 'Said "Hi" — waiting for the BBMP bot to ask for the photo' })
-      addEvent(next.id, 'whatsapp', `Sent "Hi" to the BBMP WhatsApp chatbot (${BBMP_DISPLAY})`)
-      addEvent(next.id, 'status', 'Contacted the BBMP WhatsApp chatbot — waiting for its reply')
+      await setFlowState(next.id, 'starting')
+      await updateReport(next.id, { status_detail: 'Said "Hi" — waiting for the BBMP bot to ask for the photo' })
+      await addEvent(next.id, 'whatsapp', `Sent "Hi" to the BBMP WhatsApp chatbot (${BBMP_DISPLAY})`)
+      await addEvent(next.id, 'status', 'Contacted the BBMP WhatsApp chatbot — waiting for its reply')
       console.log(`[bot] started WhatsApp submission for ${next.id}`)
     } catch (e) {
-      markFailed(next.id, `Could not message the BBMP number: ${(e as Error).message}`)
-      clearActive()
+      await markFailed(next.id, `Could not message the BBMP number: ${(e as Error).message}`)
+      await clearActive()
     }
     return
   }
@@ -732,25 +750,19 @@ async function driveFlows() {
   const last = r.flow_updated_at ? new Date(r.flow_updated_at).getTime() : 0
   if (Date.now() - last > FLOW_TIMEOUT_MS) {
     const mins = Math.max(1, Math.round(FLOW_TIMEOUT_MS / 60_000))
-    markNeedsAttention(r.id, `No reply from the BBMP bot for ${mins} min. Check the chat transcript, reply manually if needed, or retry.`)
-    clearActive()
+    await markNeedsAttention(r.id, `No reply from the BBMP bot for ${mins} min. Check the chat transcript, reply manually if needed, or retry.`)
+    await clearActive()
   }
 }
 
 async function driveClearit() {
   if (clearitRunning || process.env.CLEARIT_ENABLED === '0' || closing) return
-  const db = getDb()
-  const row = db.prepare("SELECT * FROM reports WHERE clearit_requested = 1 AND clearit_status = 'pending' ORDER BY created_at ASC LIMIT 1").get() as Report | undefined
+  const row = await claimNextClearitReport()
   if (!row) return
   clearitRunning = true
   try {
-    const claimed = db
-      .prepare("UPDATE reports SET clearit_status = 'submitting', updated_at = ? WHERE id = ? AND clearit_status = 'pending'")
-      .run(nowIso(), row.id)
-    if (claimed.changes === 0) return
-
-    const file = path.join(UPLOAD_DIR, path.basename(row.photo_file))
-    const photo = fs.existsSync(file) ? fs.readFileSync(file) : Buffer.alloc(0)
+    const loaded = await loadPhoto(row.photo_file)
+    const photo = loaded ? Buffer.from(loaded.data) : Buffer.alloc(0)
     console.log(`[bot] submitting ${row.id} to the CLEARIT portal (optional channel)`)
     const result = await submitToClearit({
       lat: row.lat ?? NaN,
@@ -760,46 +772,19 @@ async function driveClearit() {
       fileName: `wardhub-${row.id}.jpg`,
     })
     if (result.ok && result.requestId) {
-      updateReport(row.id, { clearit_request_id: result.requestId, clearit_status: result.status || 'submitted' })
-      addEvent(row.id, 'clearit', `CLEARIT request ${result.requestId} registered (unofficial submission)`)
+      await updateReport(row.id, { clearit_request_id: result.requestId, clearit_status: result.status || 'submitted' })
+      await addEvent(row.id, 'clearit', `CLEARIT request ${result.requestId} registered (unofficial submission)`)
     } else {
       const err = (result.error || 'Unknown error').slice(0, 180)
-      updateReport(row.id, { clearit_status: `error: ${err}` })
-      addEvent(row.id, 'clearit', `CLEARIT submission failed: ${err}`)
+      await updateReport(row.id, { clearit_status: `error: ${err}` })
+      await addEvent(row.id, 'clearit', `CLEARIT submission failed: ${err}`)
     }
   } catch (e) {
     const err = (e as Error).message.slice(0, 180)
-    updateReport(row.id, { clearit_status: `error: ${err}` })
-    addEvent(row.id, 'clearit', `CLEARIT submission failed: ${err}`)
+    await updateReport(row.id, { clearit_status: `error: ${err}` })
+    await addEvent(row.id, 'clearit', `CLEARIT submission failed: ${err}`)
   } finally {
     clearitRunning = false
-  }
-}
-
-/* ------------------------------ startup recovery ------------------------------ */
-
-function recoverOnStartup() {
-  const db = getDb()
-  const ts = nowIso()
-  const sending = db.prepare("SELECT * FROM reports WHERE status = 'sending'").all() as Report[]
-  for (const r of sending) {
-    if (r.flow_state === 'none' || r.flow_state === 'starting' || r.flow_state === 'greeted') {
-      db.prepare("UPDATE reports SET status = 'queued', flow_state = 'none', flow_updated_at = NULL, status_detail = 'Re-queued after the bot restarted', updated_at = ? WHERE id = ?").run(ts, r.id)
-      addEvent(r.id, 'status', 'Bot restarted — re-queued for WhatsApp submission')
-    } else {
-      db.prepare("UPDATE reports SET status = 'needs_attention', flow_state = 'stuck', status_detail = ?, last_error = ?, updated_at = ? WHERE id = ?").run(
-        'The bot restarted while this report was being sent. Check the chat, then retry or mark it submitted.',
-        'Bot restarted mid-submission',
-        ts,
-        r.id,
-      )
-      addEvent(r.id, 'status', 'Bot restarted while sending — needs attention')
-    }
-  }
-  const interrupted = db.prepare("SELECT * FROM reports WHERE clearit_status = 'submitting'").all() as Report[]
-  for (const r of interrupted) {
-    db.prepare("UPDATE reports SET clearit_status = 'interrupted — check CLEARIT portal before retrying', updated_at = ? WHERE id = ?").run(ts, r.id)
-    addEvent(r.id, 'clearit', 'CLEARIT submission was interrupted by a bot restart')
   }
 }
 
@@ -817,14 +802,14 @@ async function shutdown(sig: string) {
     batchTimer = null
   }
   try {
-    failActiveOnDisconnect('The bot stopped while sending this report. Restart it and retry.')
+    await failActiveOnDisconnect('The bot stopped while sending this report. Restart it and retry.')
     sock?.end(undefined)
   } catch {
     // ignore
   }
   try {
-    setBotState('status', 'stopped')
-    setBotState('active_report', null)
+    await setBotState('status', 'stopped')
+    await setBotState('active_report', null)
   } catch {
     // ignore
   }
@@ -832,24 +817,20 @@ async function shutdown(sig: string) {
 }
 
 async function main() {
-  getDb() // ensure schema + data directories exist
-  recoverOnStartup()
-  clearBotState(['pairing_code', 'pairing_phone', 'qr_png', 'active_report', 'phone', 'connected_at', 'last_error'])
-  setBotState('heartbeat', nowIso())
-  setBotState('status', 'connecting')
+  await recoverInterruptedReports()
+  await clearBotState(['pairing_code', 'pairing_phone', 'qr_png', 'active_report', 'phone', 'connected_at', 'last_error'])
+  await setBotState('heartbeat', nowIso())
+  await setBotState('status', 'connecting')
 
   console.log('[bot] WardHub WhatsApp worker starting')
+  console.log(`[bot] data store: ${usingRemoteDb() ? 'remote (Turso + Blob)' : 'local SQLite + uploads folder'}`)
   console.log(`[bot] target BBMP chatbot: ${BBMP_DISPLAY} · poll ${POLL_MS}ms · gap ${MIN_GAP_MS}ms · timeout ${Math.round(FLOW_TIMEOUT_MS / 1000)}s`)
 
   await connect()
 
   heartbeatTimer = setInterval(() => {
     if (closing) return
-    try {
-      setBotState('heartbeat', nowIso())
-    } catch {
-      // ignore transient sqlite busy errors
-    }
+    setBotState('heartbeat', nowIso()).catch((e) => logErr('heartbeat failed', e))
   }, 3000)
 
   pollTimer = setInterval(() => {

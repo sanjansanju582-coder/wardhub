@@ -1,6 +1,6 @@
 import { createClient, type Client, type InValue, type ResultSet } from '@libsql/client/web'
 import { savePhoto } from './photos'
-import type { BotCommand, BotCommandType, Report, ReportEvent, Stats, WaMessage } from './types'
+import type { BotCommand, BotCommandType, FlowState, Report, ReportEvent, Stats, WaMessage } from './types'
 
 /**
  * Data access for the web app.
@@ -419,4 +419,202 @@ export async function requeueReport(reportId: string): Promise<void> {
     ],
     'write',
   )
+}
+
+/* ----------------------------- worker-facing helpers ----------------------------- */
+
+export async function logWaMessage(m: {
+  direction: 'in' | 'out'
+  chat_jid: string
+  text: string
+  msg_type?: string
+  report_id?: string | null
+  raw?: string | null
+}): Promise<void> {
+  if (!usingRemoteDb()) return (await local()).logWaMessage(m)
+  const c = await ready()
+  await c.execute({
+    sql: 'INSERT INTO wa_messages (at, direction, chat_jid, text, msg_type, report_id, raw) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    args: [now(), m.direction, m.chat_jid, m.text ?? '', m.msg_type ?? 'text', m.report_id ?? null, m.raw ?? null],
+  })
+}
+
+export async function setBotState(key: string, value: string | null): Promise<void> {
+  if (!usingRemoteDb()) return (await local()).setBotState(key, value)
+  const c = await ready()
+  await c.execute({
+    sql: 'INSERT INTO bot_state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+    args: [key, value],
+  })
+}
+
+export async function clearBotState(keys: string[]): Promise<void> {
+  if (!usingRemoteDb()) return (await local()).clearBotState(keys)
+  if (!keys.length) return
+  const c = await ready()
+  await c.batch(
+    keys.map((k) => ({ sql: 'DELETE FROM bot_state WHERE key = ?', args: [k] })),
+    'write',
+  )
+}
+
+export async function pendingCommands(): Promise<BotCommand[]> {
+  if (!usingRemoteDb()) return (await local()).pendingCommands()
+  const c = await ready()
+  const rs = await c.execute({ sql: "SELECT * FROM bot_commands WHERE status = 'pending' ORDER BY id ASC LIMIT 20", args: [] })
+  return rows<BotCommand>(rs)
+}
+
+export async function finishCommand(id: number, status: 'done' | 'error', result: string): Promise<void> {
+  if (!usingRemoteDb()) return (await local()).finishCommand(id, status, result)
+  const c = await ready()
+  await c.execute({
+    sql: 'UPDATE bot_commands SET status = ?, result = ?, updated_at = ? WHERE id = ?',
+    args: [status, result.slice(0, 500), now(), id],
+  })
+}
+
+export async function setFlowState(reportId: string, flowState: FlowState): Promise<void> {
+  if (!usingRemoteDb()) return (await local()).setFlowState(reportId, flowState)
+  const c = await ready()
+  const ts = now()
+  await c.execute({
+    sql: 'UPDATE reports SET flow_state = ?, flow_updated_at = ?, updated_at = ? WHERE id = ?',
+    args: [flowState, ts, ts, reportId],
+  })
+}
+
+export async function markNeedsAttention(reportId: string, reason: string): Promise<void> {
+  if (!usingRemoteDb()) return (await local()).markNeedsAttention(reportId, reason)
+  const c = await ready()
+  const ts = now()
+  await c.batch(
+    [
+      {
+        sql: "UPDATE reports SET status = 'needs_attention', status_detail = ?, flow_state = 'stuck', last_error = ?, updated_at = ? WHERE id = ?",
+        args: [reason, reason, ts, reportId],
+      },
+      {
+        sql: "INSERT INTO report_events (report_id, at, kind, message) VALUES (?, ?, 'status', ?)",
+        args: [reportId, ts, `Needs attention: ${reason}`],
+      },
+    ],
+    'write',
+  )
+}
+
+export async function markFailed(reportId: string, reason: string): Promise<void> {
+  if (!usingRemoteDb()) return (await local()).markFailed(reportId, reason)
+  const c = await ready()
+  const ts = now()
+  await c.batch(
+    [
+      {
+        sql: "UPDATE reports SET status = 'failed', status_detail = ?, last_error = ?, updated_at = ? WHERE id = ?",
+        args: [reason, reason, ts, reportId],
+      },
+      {
+        sql: "INSERT INTO report_events (report_id, at, kind, message) VALUES (?, ?, 'status', ?)",
+        args: [reportId, ts, `Failed: ${reason}`],
+      },
+    ],
+    'write',
+  )
+}
+
+export async function findRecentReportForComplaintId(withinMinutes = 30): Promise<Report | null> {
+  if (!usingRemoteDb()) return (await local()).findRecentReportForComplaintId(withinMinutes)
+  const c = await ready()
+  const cutoff = new Date(Date.now() - withinMinutes * 60_000).toISOString()
+  const rs = await c.execute({
+    sql: "SELECT * FROM reports WHERE complaint_id IS NULL AND status IN ('needs_attention','submitted','resolved') AND updated_at >= ? ORDER BY updated_at DESC LIMIT 1",
+    args: [cutoff],
+  })
+  return rows<Report>(rs)[0] ?? null
+}
+
+/** Atomically claim the next queued report (only if nothing is currently being sent). */
+export async function claimNextQueuedReport(): Promise<Report | null> {
+  if (!usingRemoteDb()) return (await local()).claimNextQueuedReport()
+  const c = await ready()
+  const ts = now()
+  const rs = await c.execute({
+    sql: `UPDATE reports SET status = 'sending', flow_state = 'starting', flow_updated_at = ?, last_error = NULL, updated_at = ?
+          WHERE id = (
+            SELECT id FROM reports WHERE status = 'queued'
+            AND NOT EXISTS (SELECT 1 FROM reports WHERE status = 'sending')
+            ORDER BY created_at ASC LIMIT 1
+          )
+          RETURNING *`,
+    args: [ts, ts],
+  })
+  return rows<Report>(rs)[0] ?? null
+}
+
+export async function claimSendingReport(): Promise<Report | null> {
+  if (!usingRemoteDb()) return (await local()).claimSendingReport()
+  const c = await ready()
+  const rs = await c.execute({ sql: "SELECT * FROM reports WHERE status = 'sending' LIMIT 1", args: [] })
+  return rows<Report>(rs)[0] ?? null
+}
+
+/** Atomically claim the oldest pending CLEARIT submission. */
+export async function claimNextClearitReport(): Promise<Report | null> {
+  if (!usingRemoteDb()) return (await local()).claimNextClearitReport()
+  const c = await ready()
+  const rs = await c.execute({
+    sql: `UPDATE reports SET clearit_status = 'submitting', updated_at = ?
+          WHERE id = (
+            SELECT id FROM reports WHERE clearit_requested = 1 AND clearit_status = 'pending'
+            ORDER BY created_at ASC LIMIT 1
+          )
+          RETURNING *`,
+    args: [now()],
+  })
+  return rows<Report>(rs)[0] ?? null
+}
+
+/** Called once when the worker starts to clean up submissions interrupted by a restart. */
+export async function recoverInterruptedReports(): Promise<void> {
+  if (!usingRemoteDb()) return (await local()).recoverInterruptedReports()
+  const c = await ready()
+  const ts = now()
+  const stmts: Array<{ sql: string; args: InValue[] }> = []
+
+  const sending = rows<Report>(await c.execute({ sql: "SELECT * FROM reports WHERE status = 'sending'", args: [] }))
+  for (const r of sending) {
+    if (r.flow_state === 'none' || r.flow_state === 'starting' || r.flow_state === 'greeted') {
+      stmts.push({
+        sql: "UPDATE reports SET status = 'queued', flow_state = 'none', flow_updated_at = NULL, status_detail = 'Re-queued after the bot restarted', updated_at = ? WHERE id = ?",
+        args: [ts, r.id],
+      })
+      stmts.push({
+        sql: "INSERT INTO report_events (report_id, at, kind, message) VALUES (?, ?, 'status', 'Bot restarted — re-queued for WhatsApp submission')",
+        args: [r.id, ts],
+      })
+    } else {
+      stmts.push({
+        sql: "UPDATE reports SET status = 'needs_attention', flow_state = 'stuck', status_detail = ?, last_error = ?, updated_at = ? WHERE id = ?",
+        args: ['The bot restarted while this report was being sent. Check the chat, then retry or mark it submitted.', 'Bot restarted mid-submission', ts, r.id],
+      })
+      stmts.push({
+        sql: "INSERT INTO report_events (report_id, at, kind, message) VALUES (?, ?, 'status', 'Bot restarted while sending — needs attention')",
+        args: [r.id, ts],
+      })
+    }
+  }
+
+  const interrupted = rows<Report>(await c.execute({ sql: "SELECT * FROM reports WHERE clearit_status = 'submitting'", args: [] }))
+  for (const r of interrupted) {
+    stmts.push({
+      sql: "UPDATE reports SET clearit_status = 'interrupted — check CLEARIT portal before retrying', updated_at = ? WHERE id = ?",
+      args: [ts, r.id],
+    })
+    stmts.push({
+      sql: "INSERT INTO report_events (report_id, at, kind, message) VALUES (?, ?, 'clearit', 'CLEARIT submission was interrupted by a bot restart')",
+      args: [r.id, ts],
+    })
+  }
+
+  if (stmts.length) await c.batch(stmts, 'write')
 }

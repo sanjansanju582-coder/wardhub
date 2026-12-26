@@ -677,9 +677,10 @@ export default function AdminClient() {
                   <div>
                     <p className="font-semibold leading-snug">The bot worker is not running.</p>
                     <p className="mt-1 text-xs leading-relaxed">
-                      Start it alongside the website with <code className="rounded bg-black/10 px-1 font-mono">npm run dev</code> (web + bot) or{' '}
-                      <code className="rounded bg-black/10 px-1 font-mono">npm run dev:bot</code> in a separate terminal. Reports stay queued until it is running
-                      and linked.
+                      Start it locally with <code className="rounded bg-black/10 px-1 font-mono">npm run dev</code> (web + bot) or{' '}
+                      <code className="rounded bg-black/10 px-1 font-mono">npm run dev:bot</code>, or run{' '}
+                      <code className="rounded bg-black/10 px-1 font-mono">npm run bot:hosted</code> on an always-on computer to serve the deployed site.
+                      Pairing and auto-submission stay disabled until the worker is running.
                     </p>
                   </div>
                 </div>

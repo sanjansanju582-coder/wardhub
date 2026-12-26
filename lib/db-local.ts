@@ -5,7 +5,9 @@ import type { BotCommand, BotCommandType, Report, ReportEvent, Stats, WaMessage,
 
 const DATA_DIR = process.env.WARDHUB_DATA_DIR || path.join(process.cwd(), 'data')
 export const UPLOAD_DIR = path.join(DATA_DIR, 'uploads')
-export const BOT_AUTH_DIR = path.join(DATA_DIR, 'bot-auth')
+// Configurable so a worker running against the hosted database can keep its
+// WhatsApp session separate from a local dev worker on the same computer.
+export const BOT_AUTH_DIR = process.env.BOT_AUTH_DIR || path.join(DATA_DIR, 'bot-auth')
 const DB_PATH = path.join(DATA_DIR, 'wardhub.db')
 
 function ensureDirs() {
@@ -415,5 +417,55 @@ export function requeueReport(reportId: string): void {
   db.transaction(() => {
     db.prepare("UPDATE reports SET status = 'queued', flow_state = 'none', status_detail = 'Re-queued', last_error = NULL, updated_at = ? WHERE id = ?").run(ts, reportId)
     addEvent(reportId, 'status', 'Re-queued for WhatsApp submission')
+  })()
+}
+
+/* ----------------------------- worker queue helpers ----------------------------- */
+
+/** Atomically claim the oldest pending CLEARIT submission. */
+export function claimNextClearitReport(): Report | null {
+  const db = getDb()
+  const run = db.transaction(() => {
+    const next = db
+      .prepare("SELECT * FROM reports WHERE clearit_requested = 1 AND clearit_status = 'pending' ORDER BY created_at ASC LIMIT 1")
+      .get() as Report | undefined
+    if (!next) return null
+    const res = db
+      .prepare("UPDATE reports SET clearit_status = 'submitting', updated_at = ? WHERE id = ? AND clearit_status = 'pending'")
+      .run(now(), next.id)
+    if (res.changes === 0) return null
+    return (db.prepare('SELECT * FROM reports WHERE id = ?').get(next.id) as Report | undefined) ?? null
+  })
+  return run()
+}
+
+/**
+ * Called once when the worker starts. A report that was only greeted/started
+ * can safely be queued again; anything further along needs a human to look at
+ * the chat transcript. Interrupted CLEARIT submissions are flagged too.
+ */
+export function recoverInterruptedReports(): void {
+  const db = getDb()
+  const ts = now()
+  db.transaction(() => {
+    const sending = db.prepare("SELECT * FROM reports WHERE status = 'sending'").all() as Report[]
+    for (const r of sending) {
+      if (r.flow_state === 'none' || r.flow_state === 'starting' || r.flow_state === 'greeted') {
+        db.prepare(
+          "UPDATE reports SET status = 'queued', flow_state = 'none', flow_updated_at = NULL, status_detail = 'Re-queued after the bot restarted', updated_at = ? WHERE id = ?",
+        ).run(ts, r.id)
+        addEvent(r.id, 'status', 'Bot restarted — re-queued for WhatsApp submission')
+      } else {
+        db.prepare(
+          "UPDATE reports SET status = 'needs_attention', flow_state = 'stuck', status_detail = ?, last_error = ?, updated_at = ? WHERE id = ?",
+        ).run('The bot restarted while this report was being sent. Check the chat, then retry or mark it submitted.', 'Bot restarted mid-submission', ts, r.id)
+        addEvent(r.id, 'status', 'Bot restarted while sending — needs attention')
+      }
+    }
+    const interrupted = db.prepare("SELECT * FROM reports WHERE clearit_status = 'submitting'").all() as Report[]
+    for (const r of interrupted) {
+      db.prepare("UPDATE reports SET clearit_status = 'interrupted — check CLEARIT portal before retrying', updated_at = ? WHERE id = ?").run(ts, r.id)
+      addEvent(r.id, 'clearit', 'CLEARIT submission was interrupted by a bot restart')
+    }
   })()
 }
