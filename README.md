@@ -31,9 +31,11 @@ Citizen fills /report
   -> browser reads GPS from photo EXIF (exifr) or live geolocation
   -> reverse-geocodes via /api/geocode (Nominatim proxy, throttled and cached)
   -> draws address, lat/lng, IST time and ward onto the photo on a canvas, re-encodes to a <=1.8 MB JPEG
-  -> POST /api/reports (SQLite row + data/uploads file, status "queued")
+  -> POST /api/reports (status "queued")
+       local dev: SQLite row in data/wardhub.db + photo in data/uploads/
+       hosted (Vercel): row in Turso + private photo in Vercel Blob
 
-Bot worker (bot/index.ts, separate Node process)
+Bot worker (bot/index.ts, separate Node process, local SQLite only)
   -> claims the next queued report, one at a time, with a gap between sends
   -> messages the BBMP chatbot "Hi" and follows its prompts:
        photo prompt    -> sends the watermarked image with a caption
@@ -75,6 +77,41 @@ Open <http://localhost:3000>. The bot worker logs to the same terminal.
 The bot worker has to be running while reports are being auto-submitted. Without it, reports stay queued and the tracker shows
 the manual share fallback.
 
+---
+
+## Hosted deployment (Vercel)
+
+Live site: <https://wardhub-lake.vercel.app> (Vercel project `krithikmcodes-projects/wardhub`).
+
+The Next.js app runs on Vercel, with data moving off local disk:
+
+- **Database**: Turso (libSQL). `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` are added by the Vercel Turso integration.
+  When `TURSO_DATABASE_URL` is set, `lib/db.ts` uses Turso instead of SQLite. Locally (no Turso env) it falls back to
+  `lib/db-local.ts` and the same `data/wardhub.db` file the bot worker uses.
+- **Photos**: private Vercel Blob store `wardhub-uploads`. When `BLOB_STORE_ID` or `BLOB_READ_WRITE_TOKEN` is set,
+  `lib/photos.ts` writes photos to Blob and reads them back through the authenticated photo route. Otherwise photos stay in
+  `data/uploads/`.
+- **Required env vars** on Vercel (Production and Preview): `ADMIN_PIN`, `SESSION_SECRET`, `BBMP_WA_NUMBER`,
+  `NOMINATIM_USER_AGENT`. HTTPS-only admin cookies are automatic on Vercel. Production uses the Turso and Blob env vars
+  already connected to the project.
+
+Redeploy with:
+
+```powershell
+vercel deploy --prod --yes
+```
+
+**What does not run on Vercel:** the WhatsApp bot worker is a long-running Baileys process with a persistent
+`data/bot-auth` session. Serverless functions cannot host it, and the worker currently reads/writes local SQLite only.
+So on the hosted site the hero and `/admin` show the bot as offline; reports stay queued until the operator marks them
+submitted manually, and citizens can use the tracker's **Share photo + text** / **Open chat + text** fallbacks.
+Auto-send still works in the local setup (`npm run dev`), not against the hosted Turso database. Running the bot against
+the hosted site would require moving the worker to a persistent host and replacing its `lib/db-local.ts` calls with
+the async Turso/Typescript data layer.
+
+The hosted app was checked with HTTP smoke tests and a real Chrome (Playwright) run covering home, photo upload with
+live GPS, watermark, submission, tracker voting, `/admin` PIN login, operator hide/cancel and anonymous hidden-report 404s.
+
 ### Pair the WhatsApp bot
 
 1. Start the app and worker (`npm run dev`).
@@ -111,7 +148,10 @@ Copy `.env.example` to `.env.local`. Both the Next.js server and the bot worker 
 | `MIN_SEND_GAP_MS` | `4000` | Minimum gap between outgoing bot messages |
 | `NOMINATIM_USER_AGENT` | `WardHub/2.0 (...)` | Nominatim requires a meaningful User-Agent |
 | `CLEARIT_ENABLED` | `1` | Set `0` to disable the optional CLEARIT portal submission entirely |
-| `WARDHUB_DATA_DIR` | `./data` | Optional: move SQLite, uploads and bot auth elsewhere |
+| `WARDHUB_DATA_DIR` | `./data` | Optional: move SQLite, uploads and bot auth elsewhere (local mode) |
+| `TURSO_DATABASE_URL` | unset | Hosted mode: Turso database URL. When set, the web app uses Turso instead of local SQLite |
+| `TURSO_AUTH_TOKEN` | unset | Turso auth token (paired with the URL) |
+| `BLOB_STORE_ID` / `BLOB_READ_WRITE_TOKEN` | unset | Hosted mode: store photos in Vercel Blob instead of `data/uploads` |
 
 ---
 
@@ -186,7 +226,11 @@ image and complaint text; on desktop it downloads the photo, copies the text and
 
 ## Data, privacy and security
 
-- Storage is local: SQLite at `data/wardhub.db` (WAL) and uploaded photos in `data/uploads/`. Both are gitignored.
+- Locally, storage is SQLite at `data/wardhub.db` (WAL) and uploaded photos in `data/uploads/`. Both are gitignored.
+  On Vercel, the same tables live in Turso and photos live in a private Vercel Blob store; the app talks to both only from
+  server-side route handlers.
+- Report photos are served with `Cache-Control: private, max-age=300` and `Vercel-CDN-Cache-Control: no-store`, so hiding a
+  report in `/admin` stops anonymous photo access immediately (verified on the hosted deployment).
 - Public endpoints (`/api/reports`, `/api/reports/[id]`, photo route) never return the reporter's name or phone. Coordinates
   are rounded to 4 decimal places (about 11 m) for the public view. The public tracker only shows reports marked public.
 - Phone numbers, transcripts and bot control are only available through `/api/admin/*`, which requires the HMAC-signed
@@ -216,7 +260,9 @@ bot/
   index.ts                                 Baileys worker: pairing/QR, flow runner, commands, CLEARIT, heartbeat
   env.ts                                   loads .env.local for the worker
 lib/
-  db.ts                                    better-sqlite3 schema and queries
+  db.ts                                    async data layer: Turso on Vercel, local SQLite in dev
+  db-local.ts                              better-sqlite3 schema and queries used by local mode and the bot worker
+  photos.ts                                local uploads or private Vercel Blob
   flow.ts                                  WhatsApp conversation state machine
   format.ts                                IST formatting, map/wa links, complaint text builders
   geocode.ts, clearit.ts, auth.ts, rate.ts, types.ts, sample.ts
@@ -243,6 +289,8 @@ The old static demo (`index.html`, `app.js`, `style.css`) is preserved on `main`
 - **PWA**: installable, with icons and a minimal service worker; there is no offline report queue, because photos need a
   network connection to upload.
 - The `/registry` contacts from the original demo are not verified official data.
+- **Vercel bot**: the hosted deployment cannot run the Baileys worker, so auto-send is offline there (see the deployment
+  section above).
 
 ---
 

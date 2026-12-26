@@ -31,7 +31,7 @@ import {
   type WASocket,
 } from 'baileys'
 import type { ConnectionState } from 'baileys'
-import { BOT_AUTH_DIR, UPLOAD_DIR, addEvent, claimNextQueuedReport, clearBotState, finishCommand, findRecentReportForComplaintId, getBotState, getDb, getReport, logWaMessage, markFailed, markNeedsAttention, markSubmitted, pendingCommands, setBotState, setFlowState, updateReport } from '../lib/db'
+import { BOT_AUTH_DIR, UPLOAD_DIR, addEvent, claimNextQueuedReport, clearBotState, finishCommand, findRecentReportForComplaintId, getBotState, getDb, getReport, logWaMessage, markFailed, markNeedsAttention, markSubmitted, pendingCommands, setBotState, setFlowState, updateReport } from '../lib/db-local'
 import { classifyInbound, nextAction, bumpCounter, FLOW_STEP_LABELS, type Action, type FlowCounters } from '../lib/flow'
 import { buildComplaintText, buildPhoneMessage, categoryLabel, WARD } from '../lib/format'
 import type { BotCommand, FlowState, Report } from '../lib/types'

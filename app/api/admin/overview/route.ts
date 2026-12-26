@@ -9,11 +9,19 @@ export async function GET(req: Request) {
   if (!isAdminFromCookieHeader(req.headers.get('cookie'))) {
     return NextResponse.json({ error: 'Unauthorised' }, { status: 401 })
   }
-  const reports = listReports({ limit: 100 }).map((r) => ({
-    ...r,
-    events: getEvents(r.id),
-  }))
-  const state = getAllBotState()
+  const [raw, state, stats, commands, messages] = await Promise.all([
+    listReports({ limit: 100 }),
+    getAllBotState(),
+    getStats(),
+    listCommands(15),
+    getWaMessages(80),
+  ])
+  const reports = await Promise.all(
+    raw.map(async (r) => ({
+      ...r,
+      events: await getEvents(r.id),
+    })),
+  )
   const heartbeat = state.heartbeat ? new Date(state.heartbeat).getTime() : 0
   const bot = {
     status: state.status || 'unlinked',
@@ -29,10 +37,10 @@ export async function GET(req: Request) {
   }
   return NextResponse.json({
     bot,
-    stats: getStats(),
+    stats,
     reports,
-    commands: listCommands(15),
-    messages: getWaMessages(80),
+    commands,
+    messages,
     bbmpNumber: process.env.BBMP_WA_NUMBER || '919448197197',
     clearitEnabled: process.env.CLEARIT_ENABLED !== '0',
   })

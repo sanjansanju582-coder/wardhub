@@ -12,7 +12,7 @@ const MAX_BYTES = 6 * 1024 * 1024
 export async function GET(req: Request) {
   const url = new URL(req.url)
   const limit = Math.min(Number(url.searchParams.get('limit')) || 50, 200)
-  const reports = listReports({ publicOnly: true, limit })
+  const reports = await listReports({ publicOnly: true, limit })
   return NextResponse.json({ reports: reports.map(toPublicReport) })
 }
 
@@ -87,7 +87,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'The uploaded file is not a valid image.' }, { status: 415 })
   }
 
-  const report = createReport({
+  const report = await createReport({
     category,
     description,
     landmark: landmark || null,
@@ -102,6 +102,6 @@ export async function POST(req: Request) {
     isPublic,
     clearitRequested,
   })
-  addEvent(report.id, 'status', 'Queued for submission through the BBMP WhatsApp chatbot')
+  await addEvent(report.id, 'status', 'Queued for submission through the BBMP WhatsApp chatbot')
   return NextResponse.json({ report: toPublicReport(report) }, { status: 201 })
 }

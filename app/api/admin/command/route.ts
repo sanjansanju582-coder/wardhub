@@ -43,6 +43,6 @@ export async function POST(req: Request) {
     payload = JSON.stringify({ text, reportId: p.reportId ? String(p.reportId) : null })
   }
 
-  const cmd = enqueueCommand(type, payload ?? null)
+  const cmd = await enqueueCommand(type, payload ?? null)
   return NextResponse.json({ command: cmd })
 }

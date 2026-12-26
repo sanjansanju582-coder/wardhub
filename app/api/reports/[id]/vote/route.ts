@@ -20,7 +20,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const rl = rateLimit(`vote:${clientIp(req)}`, 40, 60_000)
   if (!rl.ok) return NextResponse.json({ error: 'Too many votes, try again shortly.' }, { status: 429 })
 
-  const r = getReport(id)
+  const r = await getReport(id)
   if (!r || !r.is_public) return NextResponse.json({ error: 'Report not found' }, { status: 404 })
 
   let voter = readCookie(req, VOTER_COOKIE)
@@ -29,7 +29,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     voter = crypto.randomBytes(16).toString('hex')
     setCookie = true
   }
-  const result = addVote(id, voter)
+  const result = await addVote(id, voter)
   const res = NextResponse.json(result)
   if (setCookie) {
     res.cookies.set(VOTER_COOKIE, voter, { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 60 * 60 * 24 * 365 })

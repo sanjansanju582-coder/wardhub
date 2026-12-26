@@ -9,8 +9,8 @@ export const dynamic = 'force-dynamic'
  * number, pairing code, QR or session details.
  */
 export async function GET() {
-  const status = getBotState('status') || 'unlinked'
-  const heartbeat = getBotState('heartbeat')
+  const status = (await getBotState('status')) || 'unlinked'
+  const heartbeat = await getBotState('heartbeat')
   const hbAge = heartbeat ? Date.now() - new Date(heartbeat).getTime() : Infinity
   const workerAlive = hbAge < 15000
   const connected = status === 'connected' && workerAlive

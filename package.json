@@ -20,6 +20,8 @@
   },
   "license": "ISC",
   "dependencies": {
+    "@libsql/client": "^0.18.0",
+    "@vercel/blob": "^3.0.1",
     "baileys": "^7.3.0",
     "better-sqlite3": "^12.11.1",
     "exifr": "^7.1.3",

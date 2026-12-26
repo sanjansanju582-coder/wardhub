@@ -5,5 +5,5 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 export async function GET() {
-  return NextResponse.json(getStats(), { headers: { 'Cache-Control': 'no-store' } })
+  return NextResponse.json(await getStats(), { headers: { 'Cache-Control': 'no-store' } })
 }

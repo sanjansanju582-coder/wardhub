@@ -29,11 +29,10 @@ import CategoryIcon from '@/components/CategoryIcon'
 
 export const dynamic = 'force-dynamic'
 
-function botOnline(): boolean {
-  const status = getBotState('status') || 'unlinked'
-  const hb = getBotState('heartbeat')
+async function botOnline(): Promise<boolean> {
+  const [status, hb] = await Promise.all([getBotState('status'), getBotState('heartbeat')])
   const age = hb ? Date.now() - new Date(hb).getTime() : Infinity
-  return status === 'connected' && age < 15000
+  return (status || 'unlinked') === 'connected' && age < 15000
 }
 
 const CHANNELS = [
@@ -74,10 +73,9 @@ const EXPLORE = [
   { href: '/tracker', icon: MapIcon, title: 'Public tracker', body: 'Every public Ward 41 report with photo, status and complaint number.' },
 ]
 
-export default function HomePage() {
-  const stats = getStats()
-  const recent = listReports({ publicOnly: true, limit: 3 }).map(toPublicReport)
-  const online = botOnline()
+export default async function HomePage() {
+  const [stats, recentReports, online] = await Promise.all([getStats(), listReports({ publicOnly: true, limit: 3 }), botOnline()])
+  const recent = recentReports.map(toPublicReport)
 
   return (
     <>
